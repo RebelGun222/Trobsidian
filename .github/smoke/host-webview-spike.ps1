@@ -56,6 +56,18 @@ public static class Stage0Ui {
   [StructLayout(LayoutKind.Sequential)] public struct Rect {public int left,top,right,bottom;}
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] struct GuiThreadInfo {
+    public uint size, flags;
+    public IntPtr active, focus, capture, menu, moveSize, caret;
+    public Rect caretRect;
+  }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
+  public static string DescribeFocus(IntPtr expected) {
+    var info=new GuiThreadInfo { size=(uint)Marshal.SizeOf<GuiThreadInfo>() };
+    if (!GetGUIThreadInfo(0,ref info)) return "unavailable";
+    if (info.focus==expected) return "native editor";
+    return info.focus==IntPtr.Zero ? "none" : "native class "+ClassName(info.focus);
+  }
   public delegate bool EnumWindowsProc(IntPtr hwnd,IntPtr data);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback,IntPtr data);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
@@ -208,11 +220,13 @@ public static class Stage0Ui {
     Click 500 254
     Write-ClipboardText 'Проверка панели'
     Require-FocusedText 'Проверка панели' 'embedded-first' -Exact
+    Write-Output ("Keyboard focus in test field: " + [Stage0Ui]::DescribeFocus($h))
     # Native menu occupies the child pane's screen area when open.
     $hidden = Count-State 'hidden'
     Click 359 18
     Require-State 'hidden' ($hidden+1)
     Capture '03-menu-hides-child.png'
+    Write-Output ("Keyboard focus before native menu Escape: " + [Stage0Ui]::DescribeFocus($h))
     $visible = Count-State 'visible'
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
     Require-State 'visible' ($visible+1)

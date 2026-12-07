@@ -1043,10 +1043,10 @@ index 0000000..6907fd2
 +}
 diff --git a/src/app/webview_spike.rs b/src/app/webview_spike.rs
 new file mode 100644
-index 0000000..46e6ce1
+index 0000000..d72eee8
 --- /dev/null
 +++ b/src/app/webview_spike.rs
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,240 @@
 +#![cfg(all(windows, feature = "trobsidian-webview-spike"))]
 +
 +use std::borrow::Cow;
@@ -1055,7 +1055,7 @@ index 0000000..46e6ce1
 +use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 +use windows_sys::Win32::{
 +    Foundation::RECT,
-+    UI::WindowsAndMessaging::GetClientRect,
++    UI::WindowsAndMessaging::{GUITHREADINFO, GetClientRect, GetForegroundWindow, GetGUIThreadInfo, IsChild},
 +};
 +use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, dpi::{PhysicalPosition, PhysicalSize}, http};
 +
@@ -1139,7 +1139,11 @@ index 0000000..46e6ce1
 +    pub fn commit(&mut self, frame: &eframe::Frame, ctx: &egui::Context, tab_exists: bool, obscured: bool) {
 +        if !self.enabled || self.failed { return; }
 +        if !tab_exists {
-+            if self.child.take().is_some() { eprintln!("[trob-webview-spike] closed"); }
++            if let Some(view) = self.child.take() {
++                restore_host_focus(&view, self.parent);
++                drop(view);
++                eprintln!("[trob-webview-spike] closed");
++            }
 +            self.bounds = None;
 +            self.parent = None;
 +            self.shown = false;
@@ -1152,6 +1156,7 @@ index 0000000..46e6ce1
 +        let Some((parent, bounds)) = desired else {
 +            if self.shown {
 +                if let Some(view) = &self.child {
++                    if restore_host_focus(view, self.parent) { ctx.request_repaint(); }
 +                    if let Err(e) = view.set_visible(false) { self.fail(ctx, e); return; }
 +                }
 +                self.shown = false;
@@ -1231,6 +1236,33 @@ index 0000000..46e6ce1
 +        self.failed = true;
 +        eprintln!("[trob-webview-spike] unavailable, falling back to native pane: {error}");
 +        ctx.request_repaint();
++    }
++}
++
++/// Only reclaim focus if this editor is foreground and its WebView owns
++/// keyboard focus. Never steal focus from another native window or control.
++fn restore_host_focus(view: &WebView, parent: Option<isize>) -> bool {
++    let Some(parent) = parent else { return false; };
++    let child = view.hwnd().0;
++    let mut info = GUITHREADINFO::default();
++    info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
++    let owns_focus = unsafe {
++        GetForegroundWindow() == parent as _
++            && GetGUIThreadInfo(0, &mut info) != 0
++            && !child.is_null()
++            && !info.hwndFocus.is_null()
++            && (info.hwndFocus == child || IsChild(child, info.hwndFocus) != 0)
++    };
++    if !owns_focus { return false; }
++    match view.focus_parent() {
++        Ok(()) => {
++            eprintln!("[trob-webview-spike] returned keyboard focus to editor");
++            true
++        }
++        Err(error) => {
++            eprintln!("[trob-webview-spike] could not return keyboard focus: {error}");
++            false
++        }
 +    }
 +}
 +
