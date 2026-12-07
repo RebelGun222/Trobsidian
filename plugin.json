@@ -1,7 +1,7 @@
 {
   "id": "trobsidian",
   "name": "Trobsidian",
-  "version": "0.8.0-rc.2",
+  "version": "0.8.0-rc.3",
   "wasm": "plugin.wasm",
   "permissions": [
     "fs",

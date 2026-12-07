@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
 $out = Join-Path $root '.evidence'
 $bin = Join-Path $env:RUNNER_TEMP 'trobsidian-stage0'
-$vault = Join-Path $bin 'Vault'
+$vault = Join-Path $bin 'База с пробелом'
 New-Item -ItemType Directory -Force $out,$bin,$vault | Out-Null
 Start-Transcript -Path (Join-Path $out 'run.txt')
 try {
@@ -38,16 +38,24 @@ try {
   $manifest = Get-Content (Join-Path $pluginDir 'plugin.json') -Raw | ConvertFrom-Json
   if ($manifest.id -ne 'trobsidian' -or $manifest.version -ne $version) { throw 'Unexpected plugin baseline' }
   Write-Output "Plugin package SHA256: $((Get-FileHash $zip).Hash)"
-  $note = Join-Path $vault '10-Plan.md'
+  $note = Join-Path $vault '10-План.MD'
   $php = Join-Path $vault '00-Index.php'
+  $outside = Join-Path $bin 'Заметка вне базы.markdown'
+  '# ВНЕ БАЗЫ' | Set-Content -Encoding utf8 $outside
   '<?php echo 42;' | Set-Content -Encoding utf8 $php
   @'
-# План разработки
+---
+tags: [проект, тест]
+status: draft
+---
 
-Trobsidian открывает заметку для **чтения**.
+# План разработки 🧪
+
+Trobsidian открывает заметку для **чтения** и *курсива*.
 Продолжение остаётся в одном абзаце.
 
-## Задачи
+Задачи
+------
 
 1. Навигация
    - Вложенный пункт
@@ -73,6 +81,11 @@ public static class Stage0Ui {
   [StructLayout(LayoutKind.Sequential)] public struct Point {public int x,y;}
   [StructLayout(LayoutKind.Sequential)] public struct Rect {public int left,top,right,bottom;}
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder buf,int max);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd,IntPtr insert,int x,int y,int w,int h,uint flags);
+  public static string ClassName(IntPtr hwnd){var b=new System.Text.StringBuilder(100);GetClassName(hwnd,b,b.Capacity);return b.ToString();}
+
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd,out Rect r);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hwnd,ref Point p);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
@@ -128,21 +141,93 @@ public static class Stage0Ui {
     }
     [Stage0Ui]::SetForegroundWindow($h) | Out-Null
     Start-Sleep -Seconds 2
+    [Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,960,700,4) | Out-Null
+    Start-Sleep -Seconds 1
     Capture '01-php-no-reading.png'
     $scale = $dpi / 96.0
     [Stage0Ui]::Click($h,[int](65*$scale),[int](168*$scale),2)
     Start-Sleep -Seconds 2
-    Capture '02-auto-reading-from-project.png'
+    Capture '02-reader-dark-100.png'
+    [Stage0Ui]::Click($h,[int](925*$scale),[int](18*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '03-reader-theme.png'
+    [Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,795,700,4) | Out-Null
+    Start-Sleep -Seconds 1
+    Capture '04-reader-narrow.png'
+    [Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,960,700,4) | Out-Null
+    Start-Sleep -Seconds 1
     [Stage0Ui]::Click($h,[int](367*$scale),[int](93*$scale),1)
     Start-Sleep -Seconds 1
-    Capture '03-md-button-no-duplicate.png'
-    [Stage0Ui]::Click($h,[int](389*$scale),[int](53*$scale),1)
+    Capture '05-md-in-place.png'
+    $panelText = (Get-Content $note -Raw) + [Environment]::NewLine + 'WINQA-IN-PANEL'
+    [Stage0Ui]::Click($h,[int](496*$scale),[int](195*$scale),1)
+    [System.Windows.Forms.Clipboard]::SetText($panelText)
+    [System.Windows.Forms.SendKeys]::SendWait('^a^v')
     Start-Sleep -Seconds 1
-    Capture '04-existing-md-source.png'
-    [Stage0Ui]::Click($h,[int](311*$scale),[int](53*$scale),1)
+    Capture '05a-source-buffer-dirty.png'
+    [Stage0Ui]::Click($h,[int](836*$scale),[int](610*$scale),1)
     Start-Sleep -Seconds 1
-    Capture '05-php-still-source.png'
-    if ((Get-FileHash $note).Hash -ne $before) { throw 'Viewing changed the fixture' }
-    Write-Output 'Fixture digest unchanged. Inspect the screenshots to verify the visual assertions.'
+    if ((Get-FileHash $note).Hash -ne $before) { throw 'Panel edit must not write the disk before Ctrl+S' }
+    [System.Windows.Forms.SendKeys]::SendWait('^s')
+    Start-Sleep -Seconds 1
+    if ((Get-Content $note -Raw) -notmatch 'WINQA-IN-PANEL') { throw 'Panel edit did not save to the original Markdown' }
+    $before = (Get-FileHash $note).Hash
+    Capture '05b-source-buffer-saved.png'
+    [Stage0Ui]::Click($h,[int](410*$scale),[int](53*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '06-source-tab.png'
+    [System.Windows.Forms.SendKeys]::SendWait('^{END}')
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}WINQA-EDIT')
+    Start-Sleep -Seconds 1
+    if ((Get-FileHash $note).Hash -ne $before) { throw 'Fixture changed before explicit save' }
+    [System.Windows.Forms.SendKeys]::SendWait('^s')
+    Start-Sleep -Seconds 1
+    if ((Get-Content $note -Raw) -notmatch 'WINQA-EDIT') { throw 'Expected native edit was not saved to the original Markdown' }
+    [Stage0Ui]::Keys(17,18,77)
+    Start-Sleep -Seconds 1
+    Capture '07-reading-after-save.png'
+    [Stage0Ui]::Click($h,[int](425*$scale),[int](93*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '07a-context-control.png'
+    [Stage0Ui]::Click($h,[int](110*$scale),[int](235*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '07b-context-dropdown.png'
+    [Stage0Ui]::Click($h,[int](100*$scale),[int](264*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '07c-properties.png'
+    [System.Windows.Forms.SendKeys]::SendWait('^o')
+    Start-Sleep -Seconds 2
+    $dialog = [Stage0Ui]::GetForegroundWindow()
+    if ([Stage0Ui]::ClassName($dialog) -eq '#32770') {
+      [System.Windows.Forms.Clipboard]::SetText($outside)
+      [System.Windows.Forms.SendKeys]::SendWait('^v{ENTER}')
+      Start-Sleep -Seconds 2
+      Capture '08-file-dialog-outside-vault.png'
+    } else { Write-Output "File dialog not detected: $([Stage0Ui]::ClassName($dialog))" }
+    # UI scale of TrorPad, not Windows monitor DPI. Confirm the value
+    # visually in the settings screenshot before considering it a pass.
+    [System.Windows.Forms.SendKeys]::SendWait('^,')
+    Start-Sleep -Seconds 1
+    [Stage0Ui]::Click($h,[int](343*$scale),[int](166*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '09-scale-control-100.png'
+    [Stage0Ui]::Click($h,[int](706*$scale),[int](337*$scale),1)
+    [System.Windows.Forms.SendKeys]::SendWait('^a1.25{ENTER}')
+    Start-Sleep -Seconds 1
+    Capture '10-scale-control-125.png'
+    [Stage0Ui]::Keys(17,18,77)
+    Start-Sleep -Seconds 1
+    Capture '11-reading-ui-scale-125.png'
+    [System.Windows.Forms.SendKeys]::SendWait('^,')
+    Start-Sleep -Seconds 1
+    Capture '12-reopen-fonts.png'
+    [Stage0Ui]::Click($h,[int](880*$scale),[int](422*$scale),1)
+    [System.Windows.Forms.SendKeys]::SendWait('^a1.50{ENTER}')
+    Start-Sleep -Seconds 1
+    Capture '13-scale-control-150.png'
+    [Stage0Ui]::Keys(17,18,77)
+    Start-Sleep -Seconds 1
+    Capture '14-reading-ui-scale-150.png'
+    Write-Output 'Panel and native edits saved only after Ctrl+S. Inspect the screenshots to verify visual assertions.'
   } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }
 } finally { Stop-Transcript }

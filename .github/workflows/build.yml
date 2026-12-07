@@ -48,7 +48,7 @@ jobs:
           path: .baseline
       - name: Run stock Windows desktop
         shell: pwsh
-        run: ./.github/smoke/windows.ps1
+        run: pwsh -NoProfile -STA -File ./.github/smoke/windows.ps1
       - name: Upload visual evidence
         if: always()
         uses: actions/upload-artifact@v4

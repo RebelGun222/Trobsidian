@@ -66,15 +66,13 @@ static size_t lookup_key(const char*entry,unsigned kind,const char**start){
 }
 static uint64_t lookup_hash(const char*p,size_t n,unsigned kind){
     uint64_t h=UINT64_C(14695981039346656037)^kind;
-    int win=windows_root();
-    for(size_t i=0;i<n;i++)h=(h^(win?win_char(p[i]):(unsigned char)p[i]))*UINT64_C(1099511628211);
+    if(windows_root()){
+        const char*e=p+n;while(p<e)h=(h^win_next(&p,e))*UINT64_C(1099511628211);
+    }else for(size_t i=0;i<n;i++)h=(h^(unsigned char)p[i])*UINT64_C(1099511628211);
     return h;
 }
 static int lookup_equal(const char*a,size_t an,const char*b,size_t bn){
-    if(an!=bn)return 0;
-    int win=windows_root();
-    for(size_t i=0;i<an;i++)if(win?win_char(a[i])!=win_char(b[i]):a[i]!=b[i])return 0;
-    return 1;
+    return path_part_equal(a,an,b,bn,windows_root());
 }
 static LookupSlot* find_lookup(const char*s,size_t n,unsigned kind){
     uint64_t h=lookup_hash(s,n,kind);
@@ -203,6 +201,7 @@ static void context_content(B*b){
         return;
     }
     textnode(b,"heading","Закладки");load_bookmarks();
+    if(has_doc&&has_root&&relative(path)&&markdown_path(path))button(b,"bookmark_toggle","Добавить / убрать текущую",0);
     if(!bookmarks_n)muted(b,"Пока нет закладок. Добавьте заметку через «Ещё…».");
     for(unsigned i=0;i<bookmarks_n;i++){char id[128];makeid(id,"bookmark:",i);button(b,id,bookmarks[i],0);}
 }

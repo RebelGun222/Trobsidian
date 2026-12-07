@@ -36,7 +36,10 @@ static int link_piece(char*out,size_t cap,const char*s,const char*e,int decode_p
         if(c<32||c==127||c=='\\'||c==':')return 0;
         putc_(&b,c);
     }
-    return !b.fail;
+    if(b.fail)return 0;
+    const char*p=b.s,*end=p+b.n;
+    while(p<end)if(utf8_next(&p,end)>0x10ffff)return 0;
+    return 1;
 }
 
 static int split_ref(const NoteRef*r,LinkParts*out){
