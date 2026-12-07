@@ -7,13 +7,13 @@ let folders=0;let shellCommands=[], scanOverride=null;let directories=new Set(['
 const enc=new TextEncoder(),dec=new TextDecoder();
 function memory(){return new Uint8Array(instance.exports.memory.buffer)}
 function resolve(p){let f=posix.resolve(root,p);if(!f.startsWith(root+'/'))throw Error('outside project');return f;}
-function host(method,p){switch(method){case 'info':return {path,root,syntax};case 'text':return doc;case 'storage_get':return storage[p.key]??null;case 'storage_set':storage[p.key]=p.value;return null;case 'panel':panels[p.id]=p.ui;return null;case 'show_panel':panelShows.push(p.id);return null;case 'status':return null;case 'notify':notices.push(p.text);return null;case 'select':selection=p;return null;case 'replace':effects.push(p);return null;case 'open_tab':throw Error('old anonymous TXT tab must never be used');case 'pick':case 'prompt':prompts.push(p);return null;case 'read_file':{let f=resolve(p.path);if(f.endsWith('/locked.md'))throw Error('Permission denied (os error 13)');if(!(f in files))throw Error('No such file or directory (os error 2)');return files[f];}case 'write_file':{files[resolve(p.path)]=p.text;return null;}case 'open_file':opened=resolve(p.path);return null;case 'exec':{shellCommands.push(p);if(p.reason.includes('прочитать')){if(scanOverride)return scanOverride;let lines=[...directories].filter(x=>x.startsWith(root+'/')).map(x=>'D\t./'+x.slice(root.length+1));for(const x of Object.keys(files))if(x.startsWith(root+'/')&&/\.m(?:d|arkdown)$/i.test(x)&&!x.includes('/.obsidian/'))lines.push('F\t./'+x.slice(root.length+1));return {code:0,stdout:lines.join('\n')+'\n__TROBSIDIAN_END__\n',stderr:''};}return {code:0,stdout:'',stderr:''};}case 'open_folder':assert.equal(p.path,'');folders++;return null;default:throw Error(method);}}
+function host(method,p){switch(method){case 'info':return {path,root,syntax};case 'text':return doc;case 'storage_get':return storage[p.key]??null;case 'storage_set':storage[p.key]=p.value;return null;case 'panel':panels[p.id]=p.ui;return null;case 'show_panel':panelShows.push(p.id);return null;case 'status':return null;case 'notify':notices.push(p.text);return null;case 'select':selection=p;return null;case 'replace':effects.push(p);return null;case 'open_tab':throw Error('old anonymous TXT tab must never be used');case 'pick':case 'prompt':prompts.push(p);return null;case 'read_file':{let f=resolve(p.path);if(f.endsWith('/locked.md'))throw Error('Permission denied (os error 13)');if(!(f in files))throw Error('No such file or directory (os error 2)');return files[f];}case 'write_file':{files[resolve(p.path)]=p.text;return null;}case 'open_file':opened=/^[A-Z]:/i.test(root)?p.path:resolve(p.path);return null;case 'exec':{shellCommands.push(p);if(p.reason.includes('прочитать')){if(scanOverride)return scanOverride;let lines=[...directories].filter(x=>x.startsWith(root+'/')).map(x=>'D\t./'+x.slice(root.length+1));for(const x of Object.keys(files))if(x.startsWith(root+'/')&&/\.m(?:d|arkdown)$/i.test(x)&&!x.includes('/.obsidian/'))lines.push('F\t./'+x.slice(root.length+1));return {code:0,stdout:lines.join('\n')+'\n__TROBSIDIAN_END__\n',stderr:''};}return {code:0,stdout:'',stderr:''};}case 'open_folder':assert.equal(p.path,'');folders++;return null;default:throw Error(method);}}
 const result=await WebAssembly.instantiate(fs.readFileSync('plugin.wasm'),{trorpad:{call(p,n){let m=JSON.parse(dec.decode(memory().subarray(p,p+n)));try{response=enc.encode(JSON.stringify({ok:host(m.method,m.params)}));}catch(e){response=enc.encode(JSON.stringify({error:e.message}));}return response.length;},take(p){memory().set(response,p);}}});instance=result.instance;
 function send(method,params){let b=enc.encode(JSON.stringify({method,params}));let p=instance.exports.trorpad_alloc(b.length);memory().set(b,p);assert.equal(instance.exports.trorpad_handle(p,b.length),0n);instance.exports.trorpad_free(p,b.length);}
 function command(id){send('command',{id});}function event(name,extra={}){send('event',{name,...extra});}function click(id,value=null,panel='notes'){
   if (value !== null && (id==='note_menu'||id==='vault_menu')) {
     event('panel',{panel,id,value:null});
-    assert.equal(prompts.at(-1).id,id);
+    assert.ok(prompts.at(-1).id.startsWith(id+':'));
     assert.ok(prompts.at(-1).items.includes(value),value);
     answer(value);
   } else event('panel',{panel,id,value});
@@ -56,13 +56,13 @@ files['/vault/Готовый.MD']='# Готовая заметка 😀\n- [ ] �
 files['/vault/sub/Ready.Markdown']='## Imported\n';
 let before=JSON.stringify(files);
 command("vault");assert.equal(get('notes',n=>n.id==='note_menu').text,'Ещё…');assert.equal(get('vault',n=>n.id==='vault_menu').text,'Ещё…');
-click('vault_menu','Открыть MD…','vault');assert.equal(prompts.at(-1).id,'open_md_path');answer('Готовый.MD');assert.equal(opened,'/vault/Готовый.MD');assert.equal(JSON.stringify(files),before);open(opened);assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Готовая заметка 😀'));
+click('vault_menu','Открыть MD…','vault');assert.ok(prompts.at(-1).id.startsWith('open_md_path:'));answer('Готовый.MD');assert.equal(opened,'/vault/Готовый.MD');assert.equal(JSON.stringify(files),before);open(opened);assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Готовая заметка 😀'));
 command('md');field=input('source-md:');click(field.id,doc+'Новый текст\n');apply();save();assert.ok(files[path].endsWith('Новый текст\n'));
 click('vault_menu','Открыть MD…','vault');answer('"/vault/sub/Ready.Markdown"');assert.equal(opened,'/vault/sub/Ready.Markdown');open(opened);assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Imported'));
 let last=opened;for(const invalid of ['missing.md','locked.md','../escape.md','old.txt','']){command('open_md');answer(invalid);assert.equal(opened,last);}
 command('open_md');root='/else';answer('wrong.md');assert.equal(opened,last);root='/vault';
 // Without a project the button opens the folder chooser, then prompts for the file.
-root=null;command('open_md');assert.equal(folders,1);root='/vault';event('folder',{path:root});assert.equal(prompts.at(-1).id,'open_md_path');answer('Друг.md');assert.equal(opened,'/vault/Друг.md');
+root=null;command('open_md');assert.equal(folders,1);root='/vault';event('folder',{path:root});command('open_md');assert.ok(prompts.at(-1).id.startsWith('open_md_path:'));answer('Друг.md');assert.equal(opened,'/vault/Друг.md');
 // Native file open also displays a ready Markdown note outside any project.
 root=null;path='/external/existing.md';doc='# Внешний файл\n';syntax='Markdown';let showsBefore=panelShows.length;event('opened');assert.equal(panelShows.length,showsBefore,'opening Markdown must not steal focus after the plugin has been used');assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Внешний файл'));click('write');assert.equal(input('source-md:').value,doc);
 console.log('PASS: existing Markdown open, Unicode, case-insensitive extensions, quoted absolute and nested paths, no writes, invalid paths, root change, folder chooser and native open outside project');
@@ -71,7 +71,7 @@ root='/vault';files['/vault/Reading.md']='# Чтение\n\n- пункт\n> ци
 open('/vault/Reading.md');assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Чтение'));assert.ok(!all(panels.notes).some(n=>n.id?.startsWith('edit:')));
 assert.equal(get('notes',n=>n.type==='code').text,'let x = 1;');
 assert.ok(get('notes',n=>n.text==='• пункт'));assert.ok(get('notes',n=>n.text==='› цитата'));
-click('note_menu','Быстрый переход');assert.equal(prompts.at(-1).id,'quick_note');assert.ok(prompts.at(-1).items.includes('/vault/Reading.md'));answer('/vault/Друг.md');assert.equal(opened,'/vault/Друг.md');
+click('note_menu','Быстрый переход');assert.ok(prompts.at(-1).id.startsWith('quick_note:'));assert.ok(prompts.at(-1).items.includes('/vault/Reading.md'));answer('/vault/Друг.md');assert.equal(opened,'/vault/Друг.md');
 command('write');assert.equal(opened,path);command('notes');assert.ok(!all(panels.notes).some(n=>n.id?.startsWith('edit:')));
 console.log('PASS: clean central reading workspace, code without fences, list/quote formatting, quick note picker and reading/edit switch');
 
@@ -96,7 +96,7 @@ command('new_folder');assert.equal(prompts.at(-1).value,'sub/Новая папк
 assert.ok(items(get('vault',n=>n.type==='tree').items).some(n=>n.label==='Another folder'));
 let numCommands=shellCommands.length;command('new_folder');answer('../escape');assert.equal(shellCommands.length,numCommands);
 scanOverride={code:0,stdout:'F\t./missing.md\n',stderr:''};command('scan_vault');assert.ok(items(get('vault',n=>n.type==='tree').items).some(n=>n.label==='Unopened.md'));scanOverride=null;
-root='/new-vault';path=null;doc='';syntax='';command('new_vault');event('folder');assert.equal(prompts.at(-1).value,'Главная.md');answer('Главная.md');assert.ok(files['/new-vault/Главная.md'].startsWith('# База знаний'));
+root='/new-vault';path=null;doc='';syntax='';let pBefore=prompts.length;command('new_vault');event('folder');assert.equal(prompts.length,pBefore,'folder chooser must not prompt to write after a passive folder event');command('new_note');answer('Главная.md');assert.ok(files['/new-vault/Главная.md'].startsWith('# Новая заметка'));
 console.log('PASS: full vault scan, unopened notes, nested/empty folders, tree navigation, folder-specific note creation, folder command, traversal rejection, failed scan safety, create vault');
 
 root='/vault';path='/outside/Foreign.md';doc='# External\n';syntax='Markdown';event('activeChanged');assert.ok(!storage.vaults[root].includes(path),'outside document must not join vault');
@@ -154,3 +154,38 @@ assert.ok(richHtml.includes('<span class="image-alt">описание</span>'));
 assert.ok(!richHtml.includes('image.jpg'));
 assert.ok(richHtml.includes('Content-Security-Policy'));
 console.log('PASS: shared parser, setext headings, logical paragraphs, entities, nested lists, wiki picker, offline HTML and native editor handoff');
+
+// Every answer is bound to the exact invocation. Cancelling by superseding
+// must reject a delayed answer even when its command and vault both match.
+root='/vault';open('/vault/Visual.md');
+command('new_note');const staleCreate=prompts.at(-1).id;
+command('new_note');const validCreate=prompts.at(-1).id;
+assert.notEqual(staleCreate,validCreate);
+event('answer',{id:staleCreate,value:'Не создавать'});
+assert.ok(!files['/vault/Не создавать.md']);
+event('answer',{id:validCreate,value:'Создать'});
+assert.ok(files['/vault/Создать.md']);
+command('notes');click('note_menu');const staleMenu=prompts.at(-1).id;
+open('/vault/Rich.md');
+event('answer',{id:staleMenu,value:'HTML-предпросмотр…'});
+assert.equal(prompts.at(-1).id,staleMenu,'stale note context cannot produce an export prompt');
+
+open('/vault/Visual.md');command('vault');
+let a=get('vault',n=>n.type==='tree');
+function navFile(name){return items(get('vault',n=>n.type==='tree').items).find(n=>n.label===name);}
+let b=navFile('Друг.md'), c=navFile('Rich.md');
+assert.ok(b&&c);let countShows=panelShows.length;
+click('vault_tree',{id:b.id,open:false},'vault');
+click('vault_tree',{id:c.id,open:false},'vault');
+open('/vault/Друг.md');
+assert.equal(panelShows.length,countShows,'superseded event must not steal focus');
+open('/vault/Rich.md');
+assert.equal(panelShows.length,countShows+1,'latest requested note retains reading focus');
+
+root='C:\\Vault';path='C:\\Vault\\Plan.md';doc='# Windows\n';syntax='Markdown';
+event('folder');command('notes');opened=null;
+command('write');assert.equal(opened,null,'ordinary Windows path must not clone the already open tab');
+assert.match(notices.at(-1),/Исходник уже открыт/);
+path='\\\\?\\C:\\Vault\\Plan.md';event('activeChanged');
+command('write');assert.equal(opened,path,'verbatim native tab accepts normal reopen');
+console.log('PASS: nonce is one-shot, stale menu, superseded navigation, and Windows duplicate-tab guard');
