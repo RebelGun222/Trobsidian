@@ -20,7 +20,7 @@ const fixture = {
   'Папка Б/Заметка.md': '# Заметка Б\n\n[[План|Обратная ссылка]]\n',
   'Строки CRLF.MD': '\ufeff# UTF-8 BOM\r\n\r\nСтрока с CRLF 😄\r\n',
   'Не UTF-8.md': Buffer.from([35, 32, 0xC0, 0xFF, 10]),
-  'Вложения/точка.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jY7sAAAAASUVORK5CYII=', 'base64'),
+  'Вложения/точка.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPIDLoFAAK9AZZmp1pfAAAAAElFTkSuQmCC', 'base64'),
   'Карта.canvas': JSON.stringify({ nodes: [
     { id: '0123456789abcdef', type: 'file', file: plan, x: 0, y: 0, width: 400, height: 300 },
     { id: 'fedcba9876543210', type: 'text', text: 'Тест узла', x: 540, y: 0, width: 240, height: 120 },

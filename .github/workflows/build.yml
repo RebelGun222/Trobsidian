@@ -8,7 +8,6 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.ref != 'refs/heads/integration/isolated-workspace'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +19,7 @@ jobs:
       - name: Build
         run: bash build.sh
       - name: Test
-        run: node test.mjs
+        run: node --test tests/reference/fixture.test.mjs tests/workspace/isolated.test.mjs
       - name: Package
         run: |
           version=$(node -p "require('./plugin.json').version")
@@ -31,33 +30,6 @@ jobs:
           name: trobsidian-install
           path: dist/*.zip
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: trobsidian-visual-demo
-          path: visual-demo.html
-          if-no-files-found: error
-  windows-smoke:
-    if: github.ref == 'refs/heads/integration/trobsidian-sequential'
-    needs: build
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: trobsidian-install
-          path: .baseline
-      - name: Run stock Windows desktop
-        shell: pwsh
-        run: pwsh -NoProfile -STA -File ./.github/smoke/windows.ps1
-      - name: Upload visual evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-desktop-evidence
-          path: .evidence/
-          include-hidden-files: true
-          if-no-files-found: warn
 
   reference:
     if: github.ref == 'refs/heads/integration/isolated-workspace'
@@ -89,5 +61,31 @@ jobs:
         with:
           name: windows-obsidian-reference
           path: .reference/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+
+  windows-isolated:
+    if: github.ref == 'refs/heads/integration/isolated-workspace'
+    needs: [build, reference]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: trobsidian-install
+          path: .baseline
+      - name: Run stock Windows desktop
+        shell: pwsh
+        run: pwsh -NoProfile -STA -File ./.github/smoke/isolated-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-isolated-evidence
+          path: .workspace-evidence/
           include-hidden-files: true
           if-no-files-found: warn

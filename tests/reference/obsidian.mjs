@@ -41,6 +41,9 @@ async function until(description, fn, ms = 25000) {
   let last;
   while (Date.now() < deadline) {
     if (appError) throw appError;
+    if (app.exitCode !== null || app.signalCode !== null) throw Error(
+      "Obsidian exited early: " + (app.exitCode ?? app.signalCode) + "\n" + appLog.slice(-2000)
+    );
     try { const r = await fn(); if (r) return r; } catch (e) { last = e; }
     await sleep(250);
   }

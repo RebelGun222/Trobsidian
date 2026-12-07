@@ -1,106 +1,10 @@
 {
   "id": "trobsidian",
   "name": "Trobsidian",
-  "version": "0.8.0-rc.3",
+  "version": "0.9.0-dev.1",
   "wasm": "plugin.wasm",
-  "permissions": [
-    "fs",
-    "console"
-  ],
-  "settings": [
-    {
-      "key": "auto_read_on_open",
-      "title": "Открывать Markdown сразу для чтения",
-      "type": "bool",
-      "default": true
-    }
-  ],
-  "events": [
-    "saved",
-    "opened",
-    "changed",
-    "activeChanged",
-    "folder",
-    "status"
-  ],
-  "commands": [
-    {
-      "id": "notes",
-      "title": "Trobsidian: открыть рабочую вкладку",
-      "key": "Ctrl+Alt+M"
-    },
-    {
-      "id": "write",
-      "title": "Trobsidian: правка заметки"
-    },
-    {
-      "id": "quick",
-      "title": "Trobsidian: быстрый переход"
-    },
-    {
-      "id": "vault",
-      "title": "Trobsidian: хранилище и оглавление"
-    },
-    {
-      "id": "md",
-      "title": "Trobsidian: исходник Markdown"
-    },
-    {
-      "id": "html",
-      "title": "Trobsidian: исходник HTML"
-    },
-    {
-      "id": "export_md",
-      "title": "Trobsidian: сохранить как .md"
-    },
-    {
-      "id": "export_html",
-      "title": "Trobsidian: сохранить как .html"
-    },
-    {
-      "id": "new_note",
-      "title": "Trobsidian: создать файл .md"
-    },
-    {
-      "id": "open_md",
-      "title": "Trobsidian: открыть Markdown-файл…",
-      "key": "Ctrl+Alt+O"
-    },
-    {
-      "id": "choose_vault",
-      "title": "Trobsidian: открыть базу знаний…"
-    },
-    {
-      "id": "new_vault",
-      "title": "Trobsidian: создать базу знаний…"
-    },
-    {
-      "id": "scan_vault",
-      "title": "Trobsidian: обновить дерево базы"
-    },
-    {
-      "id": "new_folder",
-      "title": "Trobsidian: новая папка…"
-    },
-    {
-      "id": "web_preview",
-      "title": "Trobsidian: HTML-предпросмотр в стиле Obsidian…"
-    },
-    {
-      "id": "outline",
-      "title": "Trobsidian: показать / скрыть оглавление"
-    }
-  ],
+  "permissions": ["fs"],
   "panels": [
-    {
-      "id": "notes",
-      "title": "Trobsidian",
-      "dock": "center"
-    },
-    {
-      "id": "vault",
-      "title": "Trobsidian — заметки",
-      "dock": "left"
-    }
+    { "id": "notes", "title": "Trobsidian", "dock": "center" }
   ]
 }
