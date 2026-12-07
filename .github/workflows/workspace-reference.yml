@@ -2,7 +2,6 @@ name: Isolated workspace · stage 0
 on:
   push:
     branches: [integration/isolated-workspace]
-    paths: ['tests/reference/**', '.github/workflows/workspace-reference.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +27,8 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Installer exit: $($process.ExitCode)" }
           $app = Join-Path $dest 'Obsidian.exe'
           if (!(Test-Path $app)) { throw "Obsidian was not found at $app" }
+          # Discard any auto-launched installer window; the test uses its own profile.
+          Get-Process Obsidian -ErrorAction SilentlyContinue | Stop-Process -Force
           node tests/reference/obsidian.mjs $app .reference
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
