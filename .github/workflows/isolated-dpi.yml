@@ -30,7 +30,7 @@ jobs:
           name: trobsidian-install
           path: .baseline
           github-token: ${{ github.token }}
-          run-id: 47903365673
+          run-id: 47915313847
       - name: Select Windows display scale in Settings
         shell: pwsh
         run: |
