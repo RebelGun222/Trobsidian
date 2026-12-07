@@ -14,8 +14,22 @@ try {
   $real = (Get-FileHash $exe -Algorithm SHA256).Hash
   if (!$expected -or $real -ne $expected) { throw "Official Windows executable checksum mismatch. Expected $expected, got $real" }
   Write-Output "Official TrorPad SHA256: $real"
+  # Hosted Windows exposes OpenGL 1.1 only. Use application-local software
+  # rendering in the disposable runner; never replace any system driver.
+  $mesa = Join-Path $bin 'mesa.7z'
+  Invoke-WebRequest 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z' -OutFile $mesa
+  if ((Get-FileHash $mesa -Algorithm SHA256).Hash -ne '64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1') { throw 'Mesa archive SHA256 mismatch' }
+  $mesaDir = Join-Path $bin 'mesa'
+  & 7z x '-y' "-o$mesaDir" $mesa | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'Mesa extraction failed' }
+  $gl = Get-ChildItem $mesaDir -Recurse -Filter 'opengl32.dll' | Where-Object { $_.DirectoryName -match '[\\/](x64|x86_64)$' } | Select-Object -First 1
+  if (!$gl) { throw 'Mesa x64 OpenGL DLL not found' }
+  Get-ChildItem $gl.DirectoryName -Filter '*.dll' | Copy-Item -Destination $bin
+  $env:GALLIUM_DRIVER = 'llvmpipe'
+  $env:LIBGL_ALWAYS_SOFTWARE = '1'
+  Write-Output 'App-local Mesa llvmpipe installed in throwaway Windows runner.'
   $appdata = [Environment]::GetFolderPath('ApplicationData')
-  $pluginDir = Join-Path $appdata 'tror\plugins\trobsidian'
+  $pluginDir = Join-Path $appdata 'tror\data\plugins\trobsidian'
   $zip = Join-Path $root '.baseline\trobsidian-0.7.0.zip'
   if (!(Test-Path $zip)) { throw 'Expected original 0.7.0 Actions package' }
   New-Item -ItemType Directory -Force $pluginDir | Out-Null
