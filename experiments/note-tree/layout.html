@@ -8,6 +8,7 @@
 :root{color-scheme:dark;--base:#1e1f23;--rail:#25262b;--line:#404149;--fg:#edeef2;--sub:#bfc0cc;--accent:#cdbbff;--selected:#433956}
 *{box-sizing:border-box}body{margin:0;color:var(--fg);background:var(--base);font:15px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
 header{display:flex;align-items:center;gap:12px;padding:12px 20px;min-height:54px;border-bottom:1px solid var(--line);background:var(--rail)}
+header .history{display:flex;gap:4px}header .history button{min-width:34px;text-align:center}button:disabled{opacity:.42;cursor:default}
 header small{color:var(--sub);margin-inline-start:auto;text-align:right}
 .workspace{display:grid;grid-template-columns:clamp(175px,28%,255px) minmax(0,1fr);flex:1;min-height:0}
 nav{padding:14px 12px;min-width:0;min-height:0;overflow:auto;background:var(--rail);border-inline-end:1px solid var(--line)}
@@ -21,11 +22,11 @@ article{overflow:auto;min-width:0;min-height:0;padding:24px clamp(16px,5vw,56px)
 article>*{max-inline-size:66ch}h1{font-size:clamp(24px,4vw,36px);line-height:1.2;margin:0 0 24px}
 article h2{font-size:19px;margin:24px 0 8px}.breadcrumbs,.intro{color:var(--sub)}
 #browse{display:none;border:1px solid var(--line);flex-shrink:0}
-@media(max-width:650px){header{padding-inline:10px}#browse{display:block}.workspace{grid-template-columns:minmax(0,1fr)}.workspace:not(.show-files) nav,.workspace.show-files article{display:none}nav{border:0}}
+@media(max-width:650px){header{padding-inline:10px;gap:6px;flex-wrap:wrap}#browse{display:block}.workspace{grid-template-columns:minmax(0,1fr)}.workspace:not(.show-files) nav,.workspace.show-files article{display:none}nav{border:0}}
 @media(prefers-color-scheme:light){:root{color-scheme:light;--base:#fdfcfe;--rail:#f1eef5;--line:#bcb6c5;--fg:#24212b;--sub:#514c5d;--accent:#5829a3;--selected:#e4d7f7}summary:hover,button:hover{background:#e8e1ef}button[aria-current]{color:#321757}}
 </style></head>
 <body>
-<header><strong>Trobsidian</strong><button id="browse" type="button" aria-controls="files" aria-expanded="true">Файлы</button><small>Демо · только чтение</small></header>
+<header><strong>Trobsidian</strong><button id="browse" type="button" aria-controls="files" aria-expanded="true">Файлы</button><div class="history" role="group" aria-label="История заметок"><button id="back" type="button" aria-label="Назад" disabled>‹</button><button id="forward" type="button" aria-label="Вперёд" disabled>›</button></div><small>Демо · только чтение</small></header>
 <main class="workspace show-files">
 <nav id="files" aria-label="Дерево заметок"><h2>Заметки</h2></nav>
 <article id="note" aria-label="Область чтения"><h1>Выберите заметку</h1><p class="intro">Один клик по имени заметки открывает её здесь.</p></article>

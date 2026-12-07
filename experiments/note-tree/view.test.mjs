@@ -78,3 +78,48 @@ test('a late resize keeps reading and note content never loads as HTML or reques
     assert.deepEqual(outbound, []);
   } finally { await page.close(); }
 });
+
+test('back and forward distinguish same-named notes and truncate a superseded branch', async () => {
+  const page = await browser.newPage({ viewport: { width: 850, height: 610 } });
+  try {
+    await page.goto(url);
+    const back = page.getByRole('button', { name: 'Назад', exact: true });
+    const forward = page.getByRole('button', { name: 'Вперёд', exact: true });
+    const crumb = page.locator('.breadcrumbs');
+    assert.equal(await back.isEnabled(), false);
+    assert.equal(await forward.isEnabled(), false);
+    await page.getByRole('button', { name: 'План', exact: true }).click();
+    await page.getByText('Идеи', { exact: true }).click();
+    await page.locator('button[title="Идеи/Заметка.md"]').click();
+    await page.getByText('Проекты', { exact: true }).click();
+    await page.locator('button[title="Проекты/Заметка.md"]').click();
+    await back.click();
+    assert.equal(await crumb.textContent(), 'Идеи/Заметка.md');
+    assert.equal(await page.locator(':focus').textContent(), 'Заметка');
+    await forward.click();
+    assert.equal(await crumb.textContent(), 'Проекты/Заметка.md');
+    await back.click();
+    await page.getByRole('button', { name: 'Запись 2', exact: true }).click();
+    assert.equal(await forward.isEnabled(), false);
+    await back.click();
+    assert.equal(await crumb.textContent(), 'Идеи/Заметка.md');
+    assert.equal(page.url(), url);
+    assert.equal(page.context().pages().length, 1);
+  } finally { await page.close(); }
+});
+
+test('returning from another note restores the scroll position', async () => {
+  const page = await browser.newPage({ viewport: { width: 850, height: 300 } });
+  try {
+    await page.goto(url);
+    await page.getByRole('button', { name: 'План', exact: true }).click();
+    const article = page.getByRole('article');
+    const before = await article.evaluate(el => { el.scrollTop = 110; return el.scrollTop; });
+    assert.ok(before > 25);
+    await page.getByText('Идеи', { exact: true }).click();
+    await page.getByRole('button', { name: 'Запись 2', exact: true }).click();
+    assert.equal(await article.evaluate(el => el.scrollTop), 0);
+    await page.getByRole('button', { name: 'Назад', exact: true }).click();
+    assert.equal(await article.evaluate(el => el.scrollTop), before);
+  } finally { await page.close(); }
+});
