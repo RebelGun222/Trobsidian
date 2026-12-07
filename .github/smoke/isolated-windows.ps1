@@ -130,6 +130,24 @@ public static class Stage0Ui {
         throw "$a and $b are identical; input may not have reached the desktop"
       }
     }
+    function Require-ReadingBody($before, $after) {
+      $blank = [System.Drawing.Bitmap]::new((Join-Path $out $before))
+      $reading = [System.Drawing.Bitmap]::new((Join-Path $out $after))
+      try {
+        if ($blank.Size -ne $reading.Size) { throw 'Reading evidence changed window size' }
+        $changed = 0
+        # Compare the content body, not the input, cursor, or button state.
+        for ($y=[int]($blank.Height*0.54); $y -lt [int]($blank.Height*0.86); $y+=2) {
+          for ($x=[int]($blank.Width*0.31); $x -lt [int]($blank.Width*0.97); $x+=2) {
+            $a = $blank.GetPixel($x,$y)
+            $b = $reading.GetPixel($x,$y)
+            if (([Math]::Abs($a.R-$b.R)+[Math]::Abs($a.G-$b.G)+[Math]::Abs($a.B-$b.B)) -gt 100) { $changed++ }
+          }
+        }
+        Write-Output "Changed content samples for ${after}: $changed"
+        if ($changed -lt 50) { throw "$after has no evidence of a rendered note body" }
+      } finally { $blank.Dispose(); $reading.Dispose() }
+    }
     Capture '01-native.png'
     Click 359 18
     Capture '02-menu.png'
@@ -141,7 +159,8 @@ public static class Stage0Ui {
     [System.Windows.Forms.Clipboard]::SetText('План.md')
     [System.Windows.Forms.SendKeys]::SendWait('^v')
     Start-Sleep -Milliseconds 700
-    Click 360 227
+    $openButtonX = if ($dpi -eq 120) { 290 } else { 360 }
+    Click $openButtonX 227
     Capture '05-reading.png'
     # The left dock boundary is not linear in DPI. Calibrate the native PHP
     # tab center from images of the pinned host and exact test window size.
@@ -163,7 +182,8 @@ public static class Stage0Ui {
     Capture '07-refocused.png'
     Different '01-native.png' '03-single-pane.png'
     Different '03-single-pane.png' '04-bound.png'
-    Different '04-bound.png' '05-reading.png'
+    Require-ReadingBody '04-bound.png' '05-reading.png'
+    Require-ReadingBody '04-bound.png' '07-refocused.png'
     Different '05-reading.png' '06-php.png'
     Different '06-php.png' '07-refocused.png'
     node tests/reference/fixture.mjs verify $vault | Set-Content (Join-Path $out 'after.json')
