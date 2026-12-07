@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import posix from 'node:path/posix';
-let panelShows=[];
+let panelShows=[], autoRead=false;
 let instance, response, doc='# Заголовок 😀\n\n- [ ] Задача\n**Жирный** и ==важно==\n[[Друг|Другой файл]]\n```js\n<script>\n```\n', path='/vault/Первый.md', storage={}, panels={}, selection, opened, notices=[], prompts=[], effects=[], syntax='Markdown';
 let folders=0, diskReads=0;let shellCommands=[], scanOverride=null;let directories=new Set(['/vault/sub','/vault/empty']);let root='/vault';const files={'/vault/Друг.md':'# Друг\n[[Первый]]','/vault/Первый.md':doc};
 const enc=new TextEncoder(),dec=new TextDecoder();
 function memory(){return new Uint8Array(instance.exports.memory.buffer)}
 function resolve(p){let f=posix.resolve(root,p);if(!f.startsWith(root+'/'))throw Error('outside project');return f;}
-function host(method,p){switch(method){case 'info':return {path,root,syntax};case 'text':return doc;case 'storage_get':return storage[p.key]??null;case 'storage_set':storage[p.key]=p.value;return null;case 'panel':panels[p.id]=p.ui;return null;case 'show_panel':panelShows.push(p.id);return null;case 'status':return null;case 'notify':notices.push(p.text);return null;case 'select':selection=p;return null;case 'replace':effects.push(p);return null;case 'open_tab':throw Error('old anonymous TXT tab must never be used');case 'pick':case 'prompt':prompts.push(p);return null;case 'read_file':{diskReads++;let f=resolve(p.path);if(f.endsWith('/locked.md'))throw Error('Permission denied (os error 13)');if(!(f in files))throw Error('No such file or directory (os error 2)');return files[f];}case 'write_file':{files[resolve(p.path)]=p.text;return null;}case 'open_file':opened=/^[A-Z]:/i.test(root)?p.path:resolve(p.path);return null;case 'exec':{shellCommands.push(p);if(p.reason.includes('прочитать')){if(scanOverride)return scanOverride;let lines=[...directories].filter(x=>x.startsWith(root+'/')).map(x=>'D\t./'+x.slice(root.length+1));for(const x of Object.keys(files))if(x.startsWith(root+'/')&&/\.m(?:d|arkdown)$/i.test(x)&&!x.includes('/.obsidian/'))lines.push('F\t./'+x.slice(root.length+1));return {code:0,stdout:lines.join('\n')+'\n__TROBSIDIAN_END__\n',stderr:''};}return {code:0,stdout:'',stderr:''};}case 'open_folder':assert.equal(p.path,'');folders++;return null;default:throw Error(method);}}
+function host(method,p){switch(method){case 'info':return {path,root,syntax};case 'setting':assert.equal(p.key,'auto_read_on_open');return autoRead;case 'text':return doc;case 'storage_get':return storage[p.key]??null;case 'storage_set':storage[p.key]=p.value;return null;case 'panel':panels[p.id]=p.ui;return null;case 'show_panel':panelShows.push(p.id);return null;case 'status':return null;case 'notify':notices.push(p.text);return null;case 'select':selection=p;return null;case 'replace':effects.push(p);return null;case 'open_tab':throw Error('old anonymous TXT tab must never be used');case 'pick':case 'prompt':prompts.push(p);return null;case 'read_file':{diskReads++;let f=resolve(p.path);if(f.endsWith('/locked.md'))throw Error('Permission denied (os error 13)');if(!(f in files))throw Error('No such file or directory (os error 2)');return files[f];}case 'write_file':{files[resolve(p.path)]=p.text;return null;}case 'open_file':opened=/^[A-Z]:/i.test(root)?p.path:resolve(p.path);return null;case 'exec':{shellCommands.push(p);if(p.reason.includes('прочитать')){if(scanOverride)return scanOverride;let lines=[...directories].filter(x=>x.startsWith(root+'/')).map(x=>'D\t./'+x.slice(root.length+1));for(const x of Object.keys(files))if(x.startsWith(root+'/')&&/\.m(?:d|arkdown)$/i.test(x)&&!x.includes('/.obsidian/'))lines.push('F\t./'+x.slice(root.length+1));return {code:0,stdout:lines.join('\n')+'\n__TROBSIDIAN_END__\n',stderr:''};}return {code:0,stdout:'',stderr:''};}case 'open_folder':assert.equal(p.path,'');folders++;return null;default:throw Error(method);}}
 const result=await WebAssembly.instantiate(fs.readFileSync('plugin.wasm'),{trorpad:{call(p,n){let m=JSON.parse(dec.decode(memory().subarray(p,p+n)));try{response=enc.encode(JSON.stringify({ok:host(m.method,m.params)}));}catch(e){response=enc.encode(JSON.stringify({error:e.message}));}return response.length;},take(p){memory().set(response,p);}}});instance=result.instance;
 function send(method,params){let b=enc.encode(JSON.stringify({method,params}));let p=instance.exports.trorpad_alloc(b.length);memory().set(b,p);assert.equal(instance.exports.trorpad_handle(p,b.length),0n);instance.exports.trorpad_free(p,b.length);}
 function command(id){send('command',{id});}function event(name,extra={}){send('event',{name,...extra});}function click(id,value=null,panel='notes'){
@@ -268,3 +268,33 @@ root='/vault';open('/vault/Meta.md');
 command('vault');click('vault_menu','Закладки','vault');
 assert.ok(get('vault',n=>n.text==='Meta.md'&&n.id.startsWith('bookmark:')));
 console.log('PASS: document properties, saved backlink index without query-time disk reads, and isolated bookmarks');
+
+// With the default reading preference, only new local Markdown opens
+// reselect the reader. Ordinary tab switches may still visit the source.
+autoRead=true;root='/vault';files['/vault/index.php']='<?php echo 1;';
+files['/vault/Fresh.MARKDOWN']='# Открыто штатно\n\n- Видим список.';
+files['/vault/Fresh2.md']='# Вторая заметка\n';
+send('initialize',{api:8,app:'0.54.0'});panelShows=[];
+open('/vault/index.php');assert.deepEqual(panelShows,[],'PHP must never auto-open reader');
+path='/vault/Fresh.MARKDOWN';doc=files[path];syntax='Plain Text';
+event('opened');assert.deepEqual(panelShows,[],'wait for native activeChanged');
+event('activeChanged');assert.deepEqual(panelShows,['notes']);
+assert.ok(get('notes',n=>n.text==='Открыто штатно'));
+command('write');assert.equal(opened,path);event('opened');event('activeChanged');
+assert.deepEqual(panelShows,['notes'],'explicit MD does not bounce to reading');
+path='/vault/index.php';doc=files[path];event('activeChanged');
+path='/vault/Fresh.MARKDOWN';doc=files[path];event('activeChanged');
+assert.deepEqual(panelShows,['notes'],'already opened source tab stays source on click');
+path='/vault/Fresh2.md';doc=files[path];event('opened');
+path='/vault/index.php';doc=files[path];event('opened');event('activeChanged');
+assert.deepEqual(panelShows,['notes'],'later non-Markdown open wins');
+open('/vault/Fresh2.md');assert.deepEqual(panelShows,['notes','notes']);
+root=null;path='/outside/Standalone.md';doc='# Без проекта';event('opened');event('activeChanged');
+assert.deepEqual(panelShows,['notes','notes','notes']);
+assert.ok(get('notes',n=>n.text==='Без проекта'));
+path='sftp://server/Private.md';doc='# Remote';event('opened');event('activeChanged');
+assert.deepEqual(panelShows,['notes','notes','notes']);
+send('initialize',{api:8,app:'0.54.0'});panelShows=[];
+root=null;path='/outside/Startup.md';doc='# Старт';event('activeChanged');
+assert.deepEqual(panelShows,['notes'],'startup Markdown without a project also opens for reading');
+console.log('PASS: auto-reading local Markdown, source action, ordinary tabs, batch open, startup and outside-root notes');

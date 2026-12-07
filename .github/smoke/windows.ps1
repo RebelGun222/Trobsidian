@@ -38,7 +38,9 @@ try {
   $manifest = Get-Content (Join-Path $pluginDir 'plugin.json') -Raw | ConvertFrom-Json
   if ($manifest.id -ne 'trobsidian' -or $manifest.version -ne $version) { throw 'Unexpected plugin baseline' }
   Write-Output "Plugin package SHA256: $((Get-FileHash $zip).Hash)"
-  $note = Join-Path $vault 'Plan.md'
+  $note = Join-Path $vault '10-Plan.md'
+  $php = Join-Path $vault '00-Index.php'
+  '<?php echo 42;' | Set-Content -Encoding utf8 $php
   @'
 # План разработки
 
@@ -84,16 +86,19 @@ public static class Stage0Ui {
     keybd_event(key,0,0,UIntPtr.Zero);keybd_event(key,0,2,UIntPtr.Zero);
     keybd_event(mod2,0,2,UIntPtr.Zero);keybd_event(mod1,0,2,UIntPtr.Zero);
   }
-  public static void Click(IntPtr hwnd,int x,int y) {
+  public static void Click(IntPtr hwnd,int x,int y,int times) {
     Point p=new Point{x=x,y=y};if(!ClientToScreen(hwnd,ref p))throw new Exception("client origin");
     SetCursorPos(p.x,p.y);System.Threading.Thread.Sleep(180);
-    mouse_event(2,0,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(90);mouse_event(4,0,0,0,UIntPtr.Zero);
+    for(int i=0;i<times;i++){
+      mouse_event(2,0,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(75);mouse_event(4,0,0,0,UIntPtr.Zero);
+      if(i+1<times)System.Threading.Thread.Sleep(85);
+    }
   }
 }
 '@
   [Stage0Ui]::SetProcessDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
   [Stage0Ui]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
-  $app = Start-Process -FilePath $exe -ArgumentList @("`"$vault`"", "`"$note`"") -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
+  $app = Start-Process -FilePath $exe -ArgumentList @("`"$vault`"", "`"$php`"") -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
   try {
     for ($i=0; $i -lt 35; $i++) {
       $app.Refresh()
@@ -123,27 +128,20 @@ public static class Stage0Ui {
     }
     [Stage0Ui]::SetForegroundWindow($h) | Out-Null
     Start-Sleep -Seconds 2
-    Capture '01-source-at-start.png'
-    [Stage0Ui]::Keys(17,18,77)
-    Start-Sleep -Seconds 2
-    Capture '02-reading.png'
+    Capture '01-php-no-reading.png'
     $scale = $dpi / 96.0
-    [Stage0Ui]::Click($h,[int](435*$scale),[int](93*$scale))
+    [Stage0Ui]::Click($h,[int](65*$scale),[int](168*$scale),2)
     Start-Sleep -Seconds 2
-    Capture '03-files.png'
-    [Stage0Ui]::Click($h,[int](490*$scale),[int](93*$scale))
+    Capture '02-auto-reading-from-project.png'
+    [Stage0Ui]::Click($h,[int](367*$scale),[int](93*$scale),1)
     Start-Sleep -Seconds 1
-    Capture '04-menu.png'
-    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Capture '03-md-button-no-duplicate.png'
+    [Stage0Ui]::Click($h,[int](389*$scale),[int](53*$scale),1)
     Start-Sleep -Seconds 1
-    [Stage0Ui]::Keys(17,18,77)
+    Capture '04-existing-md-source.png'
+    [Stage0Ui]::Click($h,[int](311*$scale),[int](53*$scale),1)
     Start-Sleep -Seconds 1
-    [Stage0Ui]::Click($h,[int](367*$scale),[int](93*$scale))
-    Start-Sleep -Seconds 2
-    Capture '05-md-no-duplicate.png'
-    [Stage0Ui]::Click($h,[int](305*$scale),[int](53*$scale))
-    Start-Sleep -Seconds 1
-    Capture '06-existing-source.png'
+    Capture '05-php-still-source.png'
     if ((Get-FileHash $note).Hash -ne $before) { throw 'Viewing changed the fixture' }
     Write-Output 'Fixture digest unchanged. Inspect the screenshots to verify the visual assertions.'
   } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }

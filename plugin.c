@@ -230,10 +230,49 @@ static void show(const char*id){call1("show_panel","id",id);shown|=eq(id,"notes"
 static void select_at(unsigned pos){B b=req("select");add(&b,"\"anchor\":");number(&b,pos);add(&b,",\"head\":");number(&b,pos);send(&b);}
 static int replace_at(unsigned start,unsigned end,const char*value){B b=req("replace");add(&b,"\"start\":");number(&b,start);add(&b,",\"end\":");number(&b,end);add(&b,",\"text\":");quote(&b,value);if(!send(&b)){notify("Не удалось изменить документ");return 0;}return 1;}
 static int open_path(const char*s);
+/* A native OpenPath is followed by activeChanged for a new tab. Defer
+   reading activation until that event so the host's source-focus effect
+   cannot override us, and an older opened event cannot trap tab focus. */
+static char auto_target[4096], auto_root[4096], source_target[4096], source_root[4096];
+static int saw_active;
+static void cancel_auto(void){auto_target[0]=0;}
+static int auto_enabled(void){
+    if(api<5)return 0;
+    const char*v=call1("setting","key","auto_read_on_open");
+    return !v||!starts(v,"false");
+}
+static int readable_local_md(void){
+    int local=path[0]=='/'||starts(path,"\\\\")||
+        (path[0]&&path[1]==':'&&sep(path[2]));
+    return local&&has_doc&&!is_html&&markdown_path(path)&&!find(path,"://");
+}
+static int restore_source_tab(void){
+    cancel_auto();saw_active=1;
+    cp(source_target,sizeof source_target,path);cp(source_root,sizeof source_root,root);
+    if(open_path(path))return 1;
+    source_target[0]=0;return 0;
+}
+static void track_opened_for_reading(void){
+    cancel_auto();
+    if(*source_target&&eq(root,source_root)&&same_path(path,source_target))return;
+    source_target[0]=0;
+    if(!readable_local_md()||!auto_enabled())return;
+    cp(auto_target,sizeof auto_target,path);cp(auto_root,sizeof auto_root,root);
+}
+static int activate_opened_reading(void){
+    int first=!saw_active;
+    saw_active=1;
+    int target=*auto_target&&eq(root,auto_root)&&same_path(path,auto_target);
+    cancel_auto();
+    int source=*source_target&&eq(root,source_root)&&same_path(path,source_target);
+    source_target[0]=0;
+    if(source||(!first&&!target)||!readable_local_md()||!auto_enabled())return 0;
+    mode=3;show("notes");return 1;
+}
 static void reveal_source_at(unsigned pos,int open_source){
     select_at(pos);
     if(!open_source)return; /* Host has just opened this source tab. */
-    if(has_root&&relative(path)&&may_reopen_active()&&open_path(path))return;
+    if(has_root&&relative(path)&&may_reopen_active()&&restore_source_tab())return;
     notify("Позиция выбрана. Переключитесь на исходную вкладку TrorPad.");
 }
 static unsigned folded_heading_char(const char**p){
@@ -408,7 +447,7 @@ if(eq(id,"write")||eq(id,"native")){
             notify("Исходник уже открыт. Выберите его вкладку рядом с Trobsidian.");
             return;
         }
-        if(open_path(path))return;
+        if(restore_source_tab())return;
     }
     if(has_doc){mode=is_html?2:1;show("notes");}
     else notify("Сначала откройте заметку.");
@@ -434,10 +473,10 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
         api=num(field(params,"api"));mode=3;shown=revision=0;
         pending_create=pending_open=pending_quick=pending_preview=outline_visible=vault_context=0;
         registry_root[0]=oldroot[0]=oldpath[0]=graph_root[0]=bookmark_root[0]=0;graph_files_n=graph_edges_n=bookmarks_n=0;lookup_ready=0;digest=0;
-        cancel_dialog();cancel_navigation();return 0;
+        cancel_dialog();cancel_navigation();cancel_auto();source_target[0]=0;saw_active=0;return 0;
     }
     if(eq(method,"command")){
-        if(decode(field(params,"id"),id,sizeof id)){cancel_dialog();action(id,0);}
+        if(decode(field(params,"id"),id,sizeof id)){cancel_dialog();cancel_auto();saw_active=1;action(id,0);}
         return 0;
     }
     if(!eq(method,"event")||!decode(field(params,"name"),name,sizeof name))return 0;
@@ -457,15 +496,22 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
         else if(eq(kind,"link_choice"))link_choice_answer(chosen);
         else if(eq(kind,"mkdir_path")){mkdir_answer(chosen);refresh();}
     }else if(eq(name,"panel")){
-        if(decode(field(params,"id"),id,sizeof id)){cancel_dialog();action(id,field(params,"value"));}
+        if(decode(field(params,"id"),id,sizeof id)){cancel_dialog();cancel_auto();saw_active=1;action(id,field(params,"value"));}
     }else if(eq(name,"status")){
-        cancel_dialog();cancel_navigation();show("notes");
+        cancel_dialog();cancel_navigation();cancel_auto();saw_active=1;show("notes");
     }else if(eq(name,"folder")){
-        cancel_dialog();cancel_navigation();load_doc();graph_scope();vault_context=0;update(1);
+        cancel_dialog();cancel_navigation();cancel_auto();source_target[0]=0;load_doc();graph_scope();vault_context=0;update(1);
     }else if(eq(name,"opened")||eq(name,"changed")||eq(name,"saved")||eq(name,"activeChanged")){
         if(shown&&!eq(name,"changed")){load_doc();load_registry();remember();graph_feed(eq(name,"saved")||eq(name,"opened"));}
-        if((eq(name,"opened")||eq(name,"activeChanged"))&&finish_reading_navigation(name))return 0;
-        if(eq(name,"opened")&&shown&&load_doc()&&markdown_path(path)){mode=3;update(1);}
+        if((eq(name,"opened")||eq(name,"activeChanged"))&&finish_reading_navigation(name)){
+            cancel_auto();source_target[0]=0;saw_active=1;return 0;
+        }
+        if(eq(name,"opened")||eq(name,"activeChanged")){
+            load_doc();
+            if(eq(name,"opened"))track_opened_for_reading();
+            else if(activate_opened_reading())return 0;
+        }
+        if(eq(name,"opened")&&shown&&markdown_path(path)){mode=3;update(1);}
         else if(shown)update(0);
         else if(!eq(name,"changed")){load_doc();load_registry();remember();status();}
     }

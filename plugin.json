@@ -1,11 +1,19 @@
 {
   "id": "trobsidian",
   "name": "Trobsidian",
-  "version": "0.8.0-rc.1",
+  "version": "0.8.0-rc.2",
   "wasm": "plugin.wasm",
   "permissions": [
     "fs",
     "console"
+  ],
+  "settings": [
+    {
+      "key": "auto_read_on_open",
+      "title": "Открывать Markdown сразу для чтения",
+      "type": "bool",
+      "default": true
+    }
   ],
   "events": [
     "saved",
