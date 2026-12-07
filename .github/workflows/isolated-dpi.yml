@@ -1,0 +1,52 @@
+name: Isolated Trobsidian Windows DPI
+on:
+  push:
+    branches: [verify/isolated-dpi]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  display-dpi:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scale: 125
+            dpi: 120
+          - scale: 150
+            dpi: 144
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: trobsidian-install
+          path: .baseline
+          github-token: ${{ github.token }}
+          run-id: 47903365673
+      - name: Select Windows display scale in Settings
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -STA -File ./.github/smoke/select-windows-scale.ps1 -Scale ${{ matrix.scale }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Require actual DPI and run isolated workspace smoke
+        shell: pwsh
+        env:
+          TROB_EXPECT_DPI: ${{ matrix.dpi }}
+        run: pwsh -NoProfile -STA -File ./.github/smoke/isolated-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-dpi-${{ matrix.scale }}
+          path: |
+            .dpi-evidence/
+            .workspace-evidence/
+          include-hidden-files: true
+          if-no-files-found: warn

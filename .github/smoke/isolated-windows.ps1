@@ -98,6 +98,9 @@ public static class Stage0Ui {
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $dpi = [Stage0Ui]::GetDpiForWindow($h)
     Write-Output "Window $h, DPI $dpi, screen $screen"
+    if ($env:TROB_EXPECT_DPI -and $dpi -ne [int]$env:TROB_EXPECT_DPI) {
+      throw "Expected actual window DPI $env:TROB_EXPECT_DPI, got $dpi. No scaled result claimed."
+    }
     function Capture($name) {
       $r = New-Object Stage0Ui+Rect
       if (![Stage0Ui]::GetWindowRect($h,[ref]$r)) { throw 'Window not visible' }
