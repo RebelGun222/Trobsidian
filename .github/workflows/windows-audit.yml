@@ -1,0 +1,30 @@
+name: Windows native acceptance audit
+on:
+  push:
+    branches: [verify/windows-acceptance]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: trobsidian-install
+          path: .baseline
+          github-token: ${{ github.token }}
+          run-id: 47893357236
+      - name: Native fixture (100 percent, two themes, narrow window)
+        shell: pwsh
+        run: pwsh -NoProfile -STA -File ./.github/smoke/audit.ps1
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-acceptance-baseline
+          path: .evidence/
+          include-hidden-files: true
+          if-no-files-found: warn
