@@ -10,13 +10,20 @@ function resolve(p){let f=posix.resolve(root,p);if(!f.startsWith(root+'/'))throw
 function host(method,p){switch(method){case 'info':return {path,root,syntax};case 'text':return doc;case 'storage_get':return storage[p.key]??null;case 'storage_set':storage[p.key]=p.value;return null;case 'panel':panels[p.id]=p.ui;return null;case 'show_panel':panelShows.push(p.id);return null;case 'status':return null;case 'notify':notices.push(p.text);return null;case 'select':selection=p;return null;case 'replace':effects.push(p);return null;case 'open_tab':throw Error('old anonymous TXT tab must never be used');case 'pick':case 'prompt':prompts.push(p);return null;case 'read_file':{let f=resolve(p.path);if(f.endsWith('/locked.md'))throw Error('Permission denied (os error 13)');if(!(f in files))throw Error('No such file or directory (os error 2)');return files[f];}case 'write_file':{files[resolve(p.path)]=p.text;return null;}case 'open_file':opened=resolve(p.path);return null;case 'exec':{shellCommands.push(p);if(p.reason.includes('прочитать')){if(scanOverride)return scanOverride;let lines=[...directories].filter(x=>x.startsWith(root+'/')).map(x=>'D\t./'+x.slice(root.length+1));for(const x of Object.keys(files))if(x.startsWith(root+'/')&&/\.m(?:d|arkdown)$/i.test(x)&&!x.includes('/.obsidian/'))lines.push('F\t./'+x.slice(root.length+1));return {code:0,stdout:lines.join('\n')+'\n__TROBSIDIAN_END__\n',stderr:''};}return {code:0,stdout:'',stderr:''};}case 'open_folder':assert.equal(p.path,'');folders++;return null;default:throw Error(method);}}
 const result=await WebAssembly.instantiate(fs.readFileSync('plugin.wasm'),{trorpad:{call(p,n){let m=JSON.parse(dec.decode(memory().subarray(p,p+n)));try{response=enc.encode(JSON.stringify({ok:host(m.method,m.params)}));}catch(e){response=enc.encode(JSON.stringify({error:e.message}));}return response.length;},take(p){memory().set(response,p);}}});instance=result.instance;
 function send(method,params){let b=enc.encode(JSON.stringify({method,params}));let p=instance.exports.trorpad_alloc(b.length);memory().set(b,p);assert.equal(instance.exports.trorpad_handle(p,b.length),0n);instance.exports.trorpad_free(p,b.length);}
-function command(id){send('command',{id});}function event(name,extra={}){send('event',{name,...extra});}function click(id,value=null,panel='notes'){event('panel',{panel,id,value});}function all(n){return [n,...(n.children??[]).flatMap(all)];}function get(panel,pred){let v=all(panels[panel]).find(pred);assert.ok(v,'UI node missing');return v;}
+function command(id){send('command',{id});}function event(name,extra={}){send('event',{name,...extra});}function click(id,value=null,panel='notes'){
+  if (value !== null && (id==='note_menu'||id==='vault_menu')) {
+    event('panel',{panel,id,value:null});
+    assert.equal(prompts.at(-1).id,id);
+    assert.ok(prompts.at(-1).items.includes(value),value);
+    answer(value);
+  } else event('panel',{panel,id,value});
+}function all(n){return [n,...(n.children??[]).flatMap(all)];}function get(panel,pred){let v=all(panels[panel]).find(pred);assert.ok(v,'UI node missing');return v;}
 function apply(){for(const p of effects){let a=Array.from(doc);a.splice(p.start,p.end-p.start,...Array.from(p.text));doc=a.join('');}effects=[];event('changed');}function save(){files[path]=doc;event('saved');}function open(f){path=f;doc=files[f];syntax=f.endsWith('.html')?'HTML':f.endsWith('.md')?'Markdown':'Plain Text';event('opened');event('activeChanged');}function answer(v){event('answer',{id:prompts.at(-1).id,value:v});}
 function input(prefix){return get('notes',n=>n.type==='input'&&n.id.startsWith(prefix));}
 send('initialize',{api:8,app:'0.54.0'});event('opened');event('activeChanged');event('changed');event('saved');assert.deepEqual(panelShows,[],'passive file events must not activate Trobsidian');command('notes');assert.deepEqual(panelShows,['notes'],'explicit command opens panel');command('vault');assert.equal(get('notes',n=>n.type==='heading'&&n.text.includes('Заголовок')).text,'Заголовок 😀');assert.deepEqual(storage.vaults[root],[path]);
 assert.ok(!all(panels.notes).some(n=>n.id?.startsWith('edit:')),'reading must not show edit buttons');
-assert.ok(!get('notes',n=>n.id==='note_menu').options.includes('Правка блоков'));
-assert.deepEqual(all(panels.notes).filter(n=>n.type==='button').map(n=>n.id),['notes','write','vault']);
+click('note_menu');assert.ok(!prompts.at(-1).items.includes('Правка блоков'));answer(null);
+assert.deepEqual(all(panels.notes).filter(n=>n.type==='button').map(n=>n.id),['notes','write','vault','note_menu']);
 assert.equal(all(panels.notes).filter(n=>n.type==='checkbox').length,0,'reading never mutates task markers');
 let field;
 click('note_menu','Ссылки заметки');assert.deepEqual(prompts.at(-1).items,['Друг']);
@@ -48,7 +55,7 @@ console.log('PASS: real .md creation, root-only project, native editing handoff,
 files['/vault/Готовый.MD']='# Готовая заметка 😀\n- [ ] Проверка\n';
 files['/vault/sub/Ready.Markdown']='## Imported\n';
 let before=JSON.stringify(files);
-command("vault");assert.ok(get('notes',n=>n.id==='note_menu').options.includes('Открыть MD…'));assert.ok(get('vault',n=>n.id==='vault_menu').options.includes('Открыть MD…'));
+command("vault");assert.equal(get('notes',n=>n.id==='note_menu').text,'Ещё…');assert.equal(get('vault',n=>n.id==='vault_menu').text,'Ещё…');
 click('vault_menu','Открыть MD…','vault');assert.equal(prompts.at(-1).id,'open_md_path');answer('Готовый.MD');assert.equal(opened,'/vault/Готовый.MD');assert.equal(JSON.stringify(files),before);open(opened);assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Готовая заметка 😀'));
 command('md');field=input('source-md:');click(field.id,doc+'Новый текст\n');apply();save();assert.ok(files[path].endsWith('Новый текст\n'));
 click('vault_menu','Открыть MD…','vault');answer('"/vault/sub/Ready.Markdown"');assert.equal(opened,'/vault/sub/Ready.Markdown');open(opened);assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Imported'));
@@ -76,8 +83,14 @@ assert.ok(items(tree.items).some(n=>n.label==='Unopened.md'));
 assert.ok(items(tree.items).some(n=>n.label==='empty'));
 assert.ok(!items(tree.items).some(n=>n.label==='hidden.md'));
 let unopened=items(tree.items).find(n=>n.label==='Unopened.md');
+let beforeFocus=panelShows.length;
 click('vault_tree',{id:unopened.id,open:false},'vault');assert.equal(opened,'/vault/sub/Unopened.md');
-open(opened);tree=get('vault',n=>n.type==='tree');let sub=items(tree.items).find(n=>n.label==='sub');click('vault_tree',{id:sub.id,open:true},'vault');
+assert.equal(panelShows.length,beforeFocus,'do not race the native OpenFile focus');
+let folderId=items(tree.items).find(n=>n.label==='sub').id;
+open(opened);
+assert.equal(panelShows.length,beforeFocus+1,'focus reading only after the matched open event');
+assert.equal(panelShows.at(-1),'notes');
+tree=get('vault',n=>n.type==='tree');let sub=items(tree.items).find(n=>n.label==='sub');assert.equal(sub.id,folderId,'collapse state survives a note change');click('vault_tree',{id:sub.id,open:true},'vault');
 command('new_note');assert.equal(prompts.at(-1).value,'sub/Новая заметка.md');answer('sub/Новая');assert.equal(opened,'/vault/sub/Новая.md');
 command('new_folder');assert.equal(prompts.at(-1).value,'sub/Новая папка');answer('sub/Another folder');assert.ok(shellCommands.at(-1).command.includes('mkdir'));
 assert.ok(items(get('vault',n=>n.type==='tree').items).some(n=>n.label==='Another folder'));
@@ -106,7 +119,7 @@ assert.ok(noteUI.some(n=>n.text==='  ◦ вложенный'));
 assert.ok(noteUI.some(n=>n.text==='☑ готово'));
 assert.deepEqual(get('notes',n=>n.type==='table').columns,['A','B']);
 assert.deepEqual(get('notes',n=>n.type==='table').rows,[['1','2']]);
-assert.deepEqual(all(panels.vault).filter(n=>n.type==='button'&&!n.id.startsWith('jump:')).map(n=>n.id),['new_note','outline']);
+assert.deepEqual(all(panels.vault).filter(n=>n.type==='button'&&!n.id.startsWith('jump:')).map(n=>n.id),['new_note','vault_menu','outline']);
 let control=all(panels.notes).filter(n=>n.type==='button'||n.type==='select');assert.ok(control.length<=5,'no buttons inside reading document');assert.ok(!control.some(n=>n.id?.startsWith('edit:')));
 let shellBefore=shellCommands.length, originalVisual=files[path];command('web_preview');assert.equal(prompts.at(-1).value,'Visual-preview.html');answer('Visual-preview.html');assert.equal(opened,'/vault/Visual-preview.html');
 let preview=files[opened];assert.equal(files[path],originalVisual);assert.equal(shellCommands.length,shellBefore);

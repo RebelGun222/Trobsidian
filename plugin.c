@@ -128,16 +128,19 @@ static const MenuItem vault_actions[]={
     {"Обратные ссылки","backlinks"}
 };
 #define ITEMS(x) (sizeof(x)/sizeof(*(x)))
-static void menu(B*b,const char*id,const MenuItem*items,size_t n){
-    child(b);add(b,"{\"type\":\"select\",\"id\":");quote(b,id);
-    add(b,",\"value\":\"Ещё…\",\"options\":[\"Ещё…\"");
-    for(size_t i=0;i<n;i++){putc_(b,',');quote(b,items[i].label);}
-    add(b,"]}");
+static void open_menu(int side){
+    const MenuItem*items=side?vault_actions:note_actions;
+    size_t n=side?ITEMS(vault_actions):ITEMS(note_actions);
+    B b=req("pick");add(&b,"\"id\":");quote(&b,side?"vault_menu":"note_menu");
+    add(&b,",\"title\":");quote(&b,side?"Команды базы":"Команды заметки");
+    add(&b,",\"items\":[");
+    for(size_t i=0;i<n;i++){if(i)putc_(&b,',');quote(&b,items[i].label);}
+    putc_(&b,']');send(&b);
 }
 static void notes_panel(void){
     B b=buf(panel,J);startpanel(&b);
     startcol(&b,"row");button(&b,"notes","Чтение",mode==3);button(&b,"write","MD",mode==1);
-    button(&b,"vault","Файлы",0);menu(&b,"note_menu",note_actions,ITEMS(note_actions));endcol(&b);
+    button(&b,"vault","Файлы",0);button(&b,"note_menu","Ещё…",0);endcol(&b);
     if(!has_doc){
         gap(&b,12);textnode(&b,"heading","Заметки");muted(&b,"Откройте заметку, чтобы начать.");
         startcol(&b,"row");button(&b,"open_md","Открыть MD…",0);button(&b,"new_note","Новая заметка",0);endcol(&b);
@@ -182,7 +185,7 @@ static void vault_panel(void){
     startcol(&b,"row");
     if(has_root)button(&b,"new_note","+ Заметка",0);
     else button(&b,"choose_vault","Открыть базу…",0);
-    menu(&b,"vault_menu",vault_actions,ITEMS(vault_actions));endcol(&b);
+    button(&b,"vault_menu","Ещё…",0);endcol(&b);
     if(has_root){
         if(scan_limited)muted(&b,"Часть файлов не вошла в индекс.");
         vault_tree(&b);
@@ -197,18 +200,45 @@ static void show(const char*id){call1("show_panel","id",id);shown|=eq(id,"notes"
 static void select_at(unsigned pos){B b=req("select");add(&b,"\"anchor\":");number(&b,pos);add(&b,",\"head\":");number(&b,pos);send(&b);}
 static int replace_at(unsigned start,unsigned end,const char*value){B b=req("replace");add(&b,"\"start\":");number(&b,start);add(&b,",\"end\":");number(&b,end);add(&b,",\"text\":");quote(&b,value);if(!send(&b)){notify("Не удалось изменить документ");return 0;}return 1;}
 static int open_path(const char*s);
+static char read_target[4096],read_root[4096];
+static int open_reading(const char*s){
+    char qualified[4096];
+    const char*target=s;
+    if(!relative(s)&&!sep(*s)&&!(s[0]&&s[1]==':')){
+        if(!full_path(qualified,s))return 0;
+        target=qualified;
+    }
+    read_target[0]=0;
+    if(same_path(target,path)){mode=3;show("notes");return 1;}
+    if(!open_path(target))return 0;
+    /* OpenFile is queued by TrorPad and focuses the editor. Show our panel
+       only on the matching document event so it wins that focus change. */
+    cp(read_target,sizeof read_target,target);
+    cp(read_root,sizeof read_root,root);
+    return 1;
+}
+static int finish_reading_navigation(const char*event){
+    if(!*read_target)return 0;
+    load_doc();
+    if(!eq(root,read_root)){read_target[0]=0;return 0;}
+    if(!same_path(path,read_target)){
+        if(eq(event,"activeChanged"))read_target[0]=0;
+        return 0;
+    }
+    read_target[0]=0;mode=3;show("notes");return 1;
+}
 static void quick_pick(void){pending_quick=0;load_doc();load_registry();remember();if(!has_root||!note_count){notify("Откройте папку и хотя бы одну Markdown-заметку.");return;}cp(quick_root,sizeof quick_root,root);B b=req("pick");add(&b,"\"id\":\"quick_note\",\"title\":\"Быстрый переход к заметке\",\"items\":[");for(unsigned i=0;i<note_count;i++){if(i)putc_(&b,',');quote(&b,note_paths[i]);}putc_(&b,']');pending_quick=send(&b)!=0;}
-static void quick_answer(const char*v){if(!pending_quick)return;pending_quick=0;char name[4096];if(!decode(v,name,sizeof name))return;load_doc();if(!has_root||!eq(root,quick_root)){notify("Папка изменилась.");return;}load_registry();for(unsigned i=0;i<note_count;i++){if(eq(name,note_paths[i])){if(call1("read_file","path",name)&&open_path(name)){mode=3;shown|=1;call1("show_panel","id","notes");}else notify("Заметка недоступна.");return;}}}
+static void quick_answer(const char*v){if(!pending_quick)return;pending_quick=0;char name[4096];if(!decode(v,name,sizeof name))return;load_doc();if(!has_root||!eq(root,quick_root)){notify("Папка изменилась.");return;}load_registry();for(unsigned i=0;i<note_count;i++){if(eq(name,note_paths[i])){if(!call1("read_file","path",name)||!open_reading(name))notify("Заметка недоступна.");return;}}}
 static void prompt_open(void){pending_open=0;pending_folder=0;load_doc();if(!has_root){notify("Откройте готовый MD через Ctrl+O в Tror или выберите папку заметок.");return;}cp(open_root,sizeof open_root,root);pending_open=1;B b=req("prompt");add(&b,"\"id\":\"open_md_path\",\"title\":\"Путь к существующему .md или .markdown в папке проекта\",\"value\":\"\"");if(!send(&b))pending_open=0;}
 static void choose_vault(int then_open){pending_open=0;pending_folder=0;if(api<6){notify("Выберите папку в Tror или откройте файл через Ctrl+O.");return;}pending_folder=then_open;if(!call1("open_folder","path",""))pending_folder=0;}
 static void request_open(void){load_doc();if(has_root)prompt_open();else choose_vault(1);}
-static void open_answer(const char*v){if(!pending_open)return;pending_open=0;char name[4096];if(!decode(v,name,sizeof name))return;const char*a=skip(name);const char*z=a+len(a);while(z>a&&ws(z[-1]))z--;if(z>a+1&&*a=='"'&&z[-1]=='"'){a++;z--;}cut(name,sizeof name,a,z);if(!*name)return;load_doc();if(!has_root||!eq(root,open_root)){notify("Папка проекта изменилась. Повторите открытие.");return;}if(!markdown_path(name)){notify("Выберите файл с расширением .md или .markdown.");return;}const char*data=call1("read_file","path",name);if(!data){notify("Не удалось прочитать файл. Проверьте путь и границы папки проекта.");return;}if(!decode(data,tmp,sizeof tmp)){notify("Файл слишком большой или недоступен для Trobsidian (до 512 КБ).");return;}if(!open_path(name)){notify("Не удалось открыть Markdown-файл.");return;}mode=3;shown|=1;call1("show_panel","id","notes");}
+static void open_answer(const char*v){if(!pending_open)return;pending_open=0;char name[4096];if(!decode(v,name,sizeof name))return;const char*a=skip(name);const char*z=a+len(a);while(z>a&&ws(z[-1]))z--;if(z>a+1&&*a=='"'&&z[-1]=='"'){a++;z--;}cut(name,sizeof name,a,z);if(!*name)return;load_doc();if(!has_root||!eq(root,open_root)){notify("Папка проекта изменилась. Повторите открытие.");return;}if(!markdown_path(name)){notify("Выберите файл с расширением .md или .markdown.");return;}const char*data=call1("read_file","path",name);if(!data){notify("Не удалось прочитать файл. Проверьте путь и границы папки проекта.");return;}if(!decode(data,tmp,sizeof tmp)){notify("Файл слишком большой или недоступен для Trobsidian (до 512 КБ).");return;}if(!open_reading(name))notify("Не удалось открыть Markdown-файл.");}
 
 static void prompt_create(const char*name,const char*ext,const char*value){pending_preview=0;pending_create=0;if(!has_root){notify("Сначала откройте папку проекта Tror (хранилище заметок).");return;}if(len(value)>=sizeof pending_text){notify("Файл слишком большой.");return;}cp(pending_text,sizeof pending_text,value);cp(pending_root,sizeof pending_root,root);cp(pending_ext,sizeof pending_ext,ext);pending_create=1;B b=req("prompt");add(&b,"\"id\":\"create_file\",\"title\":\"Имя нового файла (относительно папки проекта)\",\"value\":");quote(&b,name);if(!send(&b))pending_create=0;}
 static int safe_name(const char*s){if(!*s||*s=='/'||*s=='\\'||len(s)>3500)return 0;const char*a=s;for(const char*p=s;;p++){unsigned char c=*p;if(c&& (c<32||c=='\\'||c==':'||c=='*'||c=='?'||c=='"'||c=='<'||c=='>'||c=='|'))return 0;if(c=='/'||!c){if(p==a||p[-1]=='.'||p[-1]==' '||*a==' ')return 0;if(!c)return 1;a=p+1;}}}
 static void create_answer(const char*v){if(!pending_create)return;pending_create=0;int preview=pending_preview;pending_preview=0;char name[4096];if(!decode(v,name,sizeof name)||!*name)return;load_doc();if(!has_root||!eq(root,pending_root)){notify("Папка проекта изменилась. Повторите создание.");return;}if(!safe_name(name)){notify("Недопустимое имя. Используйте имя файла или относительный путь через /.");return;}B b={name,len(name),sizeof name,0};if(!ends(name,pending_ext))add(&b,pending_ext);if(b.fail)return;
 if(call1("read_file","path",name)){notify("Файл уже существует. Перезапись запрещена; выберите другое имя.");return;}const char*err=field(reply,"error");if(!decode(err,error,sizeof error)||(!find(error,"os error 2)")&&!find(error,"os error 3)"))){notify("Не удалось проверить существование файла; создание отменено.");return;}
-B w=req("write_file");add(&w,"\"path\":");quote(&w,name);add(&w,",\"text\":");quote(&w,pending_text);if(!send(&w)){notify("Не удалось создать файл. Проверьте папку и разрешения.");return;}mode=ends(name,".html")?2:3;shown|=1;call1("show_panel","id","notes");if(!open_path(name))notify("Файл создан. Откройте его в дереве проекта.");else if(preview)notify("HTML-предпросмотр создан. В открытой вкладке HTML: Инструменты → Предпросмотр в браузере.");}
+B w=req("write_file");add(&w,"\"path\":");quote(&w,name);add(&w,",\"text\":");quote(&w,pending_text);if(!send(&w)){notify("Не удалось создать файл. Проверьте папку и разрешения.");return;}int html_file=ends(name,".html");if(html_file)mode=2;if(!(html_file?open_path(name):open_reading(name)))notify("Файл создан. Откройте его в дереве проекта.");else if(preview)notify("HTML-предпросмотр создан. В открытой вкладке HTML: Инструменты → Предпросмотр в браузере.");}
 static void new_note(void){load_doc();load_registry();char name[4096];B b=buf(name,sizeof name);const char*r=*chosen_dir?relative(chosen_dir):0;if(r&&*r){for(;*r;r++)putc_(&b,sep(*r)?'/':*r);putc_(&b,'/');}add(&b,"Новая заметка.md");if(!b.fail)prompt_create(name,".md","# Новая заметка\n\n");}
 static void new_folder(void){pending_mkdir=0;load_doc();load_registry();if(!has_root){notify("Сначала откройте базу знаний.");return;}cp(mkdir_root,sizeof mkdir_root,root);B b=req("prompt");add(&b,"\"id\":\"mkdir_path\",\"title\":\"Новая папка (относительно базы)\",\"value\":");char name[4096];B n=buf(name,sizeof name);const char*r=*chosen_dir?relative(chosen_dir):0;if(r&&*r){for(;*r;r++)putc_(&n,sep(*r)?'/':*r);putc_(&n,'/');}add(&n,"Новая папка");quote(&b,name);pending_mkdir=send(&b)!=0;}
 static void shell_quote(B*b,const char*s){putc_(b,'\'');for(;*s;s++){if(*s=='\'')add(b,"'\\''");else putc_(b,*s);}putc_(b,'\'');}
@@ -228,7 +258,7 @@ static void web_preview(void){
 }
 static int same_snapshot(void){unsigned old=digest;if(!load_doc()||hash(doc)!=old||!eq(path,oldpath)||!eq(root,oldroot)){refresh();notify("Документ изменился. Повторите действие.");return 0;}return 1;}
 static int open_path(const char*s){return call1("open_file","path",s)!=0;}
-static void open_link(const char*note){if(!has_root){notify("Сначала откройте папку проекта.");return;}if(!*note){notify("Ссылки на заголовок текущей заметки пока не поддерживаются");return;}char target[4096];B b=buf(target,sizeof target);add(&b,note);if(!markdown_path(note))add(&b,".md");if(b.fail)return;unsigned matches=0,index=0;for(unsigned i=0;i<note_count;i++){const char*n=base(note_paths[i]);if(same_path(n,target)||(relative(note_paths[i])&&same_path(relative(note_paths[i]),target))){index=i;matches++;}}if(matches==1&&open_path(note_paths[index]))return;if(matches>1){notify("Несколько заметок с таким именем. Укажите путь от корня.");return;}/* prefer sibling path, check existence before opening */if(*path){char sibling[8192];B sb=buf(sibling,sizeof sibling);addn(&sb,path,base(path)-path);add(&sb,target);if(!sb.fail&&call1("read_file","path",sibling)&&open_path(sibling))return;}if(call1("read_file","path",target)&&open_path(target))return;notify("Заметка не найдена. Проверьте путь или откройте её из дерева файлов.");}
+static void open_link(const char*note){if(!has_root){notify("Сначала откройте папку проекта.");return;}if(!*note){notify("Ссылки на заголовок текущей заметки пока не поддерживаются");return;}char target[4096];B b=buf(target,sizeof target);add(&b,note);if(!markdown_path(note))add(&b,".md");if(b.fail)return;unsigned matches=0,index=0;for(unsigned i=0;i<note_count;i++){const char*n=base(note_paths[i]);if(same_path(n,target)||(relative(note_paths[i])&&same_path(relative(note_paths[i]),target))){index=i;matches++;}}if(matches==1&&open_reading(note_paths[index]))return;if(matches>1){notify("Несколько заметок с таким именем. Укажите путь от корня.");return;}/* prefer sibling path, check existence before opening */if(*path){char sibling[8192];B sb=buf(sibling,sizeof sibling);addn(&sb,path,base(path)-path);add(&sb,target);if(!sb.fail&&call1("read_file","path",sibling)&&open_reading(sibling))return;}if(call1("read_file","path",target)&&open_reading(target))return;notify("Заметка не найдена. Проверьте путь или откройте её из дерева файлов.");}
 
 #define NOTE_LINKS 64
 static char link_targets[NOTE_LINKS][1024];
@@ -270,11 +300,11 @@ static void note_link_answer(const char*v){
 static void backlinks(void){if(!load_doc()||!has_root||!markdown_path(path))return;load_registry();char name[4096];cp(name,sizeof name,base(path));char*dot=0;for(char*p=name;*p;p++)if(*p=='.')dot=p;if(dot)*dot=0;B b=buf(panel,J);startpanel(&b);textnode(&b,"heading","Обратные ссылки (индекс открытых файлов)");button(&b,"refresh","Назад",0);unsigned found=0;for(unsigned i=0;i<note_count;i++){if(eq(note_paths[i],path))continue;const char*v=call1("read_file","path",note_paths[i]);if(!decode(v,tmp,sizeof tmp))continue;const char*p=tmp;int match=0;while((p=find(p,"[["))){const char*e=find(p+2,"]]");if(!e)break;const char*q=p+2;while(q<e&&*q!='|'&&*q!='#')q++;cut(token,sizeof token,p+2,q);if(eq(token,name)||eq(token,base(path))){match=1;break;}p=e+2;}if(match){char id[128];makeid(id,"open:",i);button(&b,id,note_paths[i],0);found++;}}if(!found)textnode(&b,"text","В индексированных файлах ссылок по имени не найдено.");publish(&b,"vault");}
 static void action(const char*id,const char*value){unsigned pos=0;int k;
 if(eq(id,"note_menu")||eq(id,"vault_menu")){
-    char label[160];if(!decode(value,label,sizeof label))return;
-    int side=eq(id,"vault_menu");const MenuItem*items=side?vault_actions:note_actions;
+    char label[160];int side=eq(id,"vault_menu");
+    if(!value||starts(value,"null")){open_menu(side);return;}
+    if(!decode(value,label,sizeof label))return;const MenuItem*items=side?vault_actions:note_actions;
     size_t n=side?ITEMS(vault_actions):ITEMS(note_actions);
     for(size_t i=0;i<n;i++)if(eq(label,items[i].label)){
-        if(side)vault_panel();else notes_panel();
         action(items[i].id,0);return;
     }
     return;
@@ -291,15 +321,16 @@ if((k=getid(id,"source-md:",&pos))||(k=getid(id,"source-html:",&pos))){
 }
 if(eq(id,"apply_hint"))return;
 if(eq(id,"write")||eq(id,"native")){
+    read_target[0]=0;
     if(load_doc()&&*path&&has_root&&relative(path)&&open_path(path))return;
     if(has_doc){mode=is_html?2:1;show("notes");}
     else notify("Сначала откройте заметку.");
     return;
 }
-if(eq(id,"vault_tree")){char picked[128];if(!decode(field(value,"id"),picked,sizeof picked))return;load_doc();if(!eq(root,tree_root))return;load_registry();unsigned index=0;if(starts(picked,"dir:")){for(unsigned i=0;i<dir_count;i++){char id[128];directory_id(id,dir_paths[i]);if(eq(picked,id)){cp(chosen_dir,sizeof chosen_dir,dir_paths[i]);break;}}return;}if(getid(picked,"open:",&index)==1&&index<note_count){if(!open_path(note_paths[index]))notify("Заметка недоступна.");else{mode=3;shown|=1;call1("show_panel","id","notes");}return;}return;}
+if(eq(id,"vault_tree")){char picked[128];if(!decode(field(value,"id"),picked,sizeof picked))return;load_doc();if(!eq(root,tree_root))return;load_registry();unsigned index=0;if(starts(picked,"dir:")){for(unsigned i=0;i<dir_count;i++){char id[128];directory_id(id,dir_paths[i]);if(eq(picked,id)){cp(chosen_dir,sizeof chosen_dir,dir_paths[i]);break;}}return;}if(getid(picked,"open:",&index)==1&&index<note_count){if(!open_reading(note_paths[index]))notify("Заметка недоступна.");return;}return;}
 if(eq(id,"scan_vault")){load_doc();load_registry();if(scan_vault()){remember();if(shown&1)notes_panel();if(shown&2)vault_panel();}return;}
 if(eq(id,"new_vault")){choose_vault(2);return;}if(eq(id,"new_folder")){new_folder();return;}
-if(eq(id,"quick")){quick_pick();return;}if(eq(id,"notes")||eq(id,"md")||eq(id,"html")){mode=eq(id,"notes")?3:eq(id,"md")?1:2;show("notes");}else if(eq(id,"vault"))show("vault");else if(eq(id,"refresh"))refresh();else if(eq(id,"export_md"))export_doc(0);else if(eq(id,"export_html"))export_doc(1);else if(eq(id,"new_note"))new_note();else if(eq(id,"open_md"))request_open();else if(eq(id,"choose_vault"))choose_vault(3);else if(eq(id,"backlinks"))backlinks();else{unsigned pos=0;int k=getid(id,"jump:",&pos);if(k==1&&same_snapshot()){select_at(pos);if(has_root&&relative(path))open_path(path);return;}if(k)return;k=getid(id,"open:",&pos);if(k==1&&same_snapshot()&&pos<note_count){if(!open_path(note_paths[pos]))notify("Не удалось открыть заметку");}}}
+if(eq(id,"quick")){quick_pick();return;}if(eq(id,"notes")||eq(id,"md")||eq(id,"html")){mode=eq(id,"notes")?3:eq(id,"md")?1:2;show("notes");}else if(eq(id,"vault"))show("vault");else if(eq(id,"refresh"))refresh();else if(eq(id,"export_md"))export_doc(0);else if(eq(id,"export_html"))export_doc(1);else if(eq(id,"new_note"))new_note();else if(eq(id,"open_md"))request_open();else if(eq(id,"choose_vault"))choose_vault(3);else if(eq(id,"backlinks"))backlinks();else{unsigned pos=0;int k=getid(id,"jump:",&pos);if(k==1&&same_snapshot()){select_at(pos);if(has_root&&relative(path))open_path(path);return;}if(k)return;k=getid(id,"open:",&pos);if(k==1&&same_snapshot()&&pos<note_count){if(!open_reading(note_paths[pos]))notify("Не удалось открыть заметку");}}}
 __attribute__((export_name("trorpad_alloc"))) unsigned alloc(unsigned n){(void)n;return (unsigned)(uintptr_t)incoming;}
 __attribute__((export_name("trorpad_free"))) void free_(unsigned p,unsigned n){(void)p;(void)n;}
-__attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsigned n){if(n>=J)return 0;char*s=(char*)(uintptr_t)p;s[n]=0;char method[64],name[64],id[128];const char*params=field(s,"params");decode(field(s,"method"),method,sizeof method);if(eq(method,"initialize")){api=num(field(params,"api"));mode=3;shown=revision=0;pending_create=pending_open=pending_folder=pending_quick=pending_preview=outline_visible=link_pending=0;registry_root[0]=0;return 0;}if(eq(method,"command")){decode(field(params,"id"),id,sizeof id);action(id,0);}else if(eq(method,"event")){decode(field(params,"name"),name,sizeof name);if(eq(name,"panel_open")){decode(field(params,"panel"),id,sizeof id);shown|=eq(id,"notes")?1:2;refresh();}else if(eq(name,"answer")){decode(field(params,"id"),id,sizeof id);if(eq(id,"create_file"))create_answer(field(params,"value"));else if(eq(id,"open_md_path"))open_answer(field(params,"value"));else if(eq(id,"quick_note"))quick_answer(field(params,"value"));else if(eq(id,"note_link"))note_link_answer(field(params,"value"));else if(eq(id,"mkdir_path")){mkdir_answer(field(params,"value"));refresh();}}else if(eq(name,"panel")){decode(field(params,"id"),id,sizeof id);action(id,field(params,"value"));}else if(eq(name,"status"))show("notes");else if(eq(name,"opened")||eq(name,"changed")||eq(name,"saved")||eq(name,"activeChanged")||eq(name,"folder")){if(eq(name,"folder")&&pending_folder){int next=pending_folder;pending_folder=0;if(next==1)prompt_open();else{load_doc();load_registry();shown|=3;call1("show_panel","id","vault");call1("show_panel","id","notes");if(next==3)notify("База открыта. Для индексации всех файлов нажмите «Обновить дерево»; команда потребует подтверждения.");if(next==2&&has_root)prompt_create("Главная.md",".md","# База знаний\n\nДобро пожаловать! Создавайте заметки и связывайте их через [[Имя заметки]].\n");update(1);return 0;}}if(eq(name,"opened")&&shown&&load_doc()&&markdown_path(path)){mode=3;update(1);}else if(shown)update(0);else if(!eq(name,"changed")){load_doc();load_registry();remember();status();}}}return 0;}
+__attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsigned n){if(n>=J)return 0;char*s=(char*)(uintptr_t)p;s[n]=0;char method[64],name[64],id[128];const char*params=field(s,"params");decode(field(s,"method"),method,sizeof method);if(eq(method,"initialize")){api=num(field(params,"api"));mode=3;shown=revision=0;pending_create=pending_open=pending_folder=pending_quick=pending_preview=outline_visible=link_pending=0;registry_root[0]=read_target[0]=0;return 0;}if(eq(method,"command")){decode(field(params,"id"),id,sizeof id);action(id,0);}else if(eq(method,"event")){decode(field(params,"name"),name,sizeof name);if(eq(name,"panel_open")){decode(field(params,"panel"),id,sizeof id);shown|=eq(id,"notes")?1:2;refresh();}else if(eq(name,"answer")){decode(field(params,"id"),id,sizeof id);if(eq(id,"note_menu")||eq(id,"vault_menu")){const char*chosen=field(params,"value");if(chosen&&*chosen=='"')action(id,chosen);}else if(eq(id,"create_file"))create_answer(field(params,"value"));else if(eq(id,"open_md_path"))open_answer(field(params,"value"));else if(eq(id,"quick_note"))quick_answer(field(params,"value"));else if(eq(id,"note_link"))note_link_answer(field(params,"value"));else if(eq(id,"mkdir_path")){mkdir_answer(field(params,"value"));refresh();}}else if(eq(name,"panel")){decode(field(params,"id"),id,sizeof id);action(id,field(params,"value"));}else if(eq(name,"status"))show("notes");else if(eq(name,"opened")||eq(name,"changed")||eq(name,"saved")||eq(name,"activeChanged")||eq(name,"folder")){if(eq(name,"folder")&&pending_folder){int next=pending_folder;pending_folder=0;if(next==1)prompt_open();else{load_doc();load_registry();shown|=3;call1("show_panel","id","vault");call1("show_panel","id","notes");if(next==3)notify("База открыта. Для индексации всех файлов нажмите «Обновить дерево»; команда потребует подтверждения.");if(next==2&&has_root)prompt_create("Главная.md",".md","# База знаний\n\nДобро пожаловать! Создавайте заметки и связывайте их через [[Имя заметки]].\n");update(1);return 0;}}if((eq(name,"opened")||eq(name,"activeChanged"))&&finish_reading_navigation(name))return 0;if(eq(name,"opened")&&shown&&load_doc()&&markdown_path(path)){mode=3;update(1);}else if(shown)update(0);else if(!eq(name,"changed")){load_doc();load_registry();remember();status();}}}return 0;}
