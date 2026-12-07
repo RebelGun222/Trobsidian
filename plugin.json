@@ -1,7 +1,7 @@
 {
   "id": "trobsidian",
   "name": "Trobsidian",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "wasm": "plugin.wasm",
   "permissions": [
     "fs"
@@ -43,6 +43,15 @@
     {
       "id": "new_note",
       "title": "Trobsidian: создать файл .md"
+    },
+    {
+      "id": "open_md",
+      "title": "Trobsidian: открыть Markdown-файл…",
+      "key": "Ctrl+Alt+O"
+    },
+    {
+      "id": "choose_vault",
+      "title": "Trobsidian: выбрать папку заметок…"
     }
   ],
   "panels": [

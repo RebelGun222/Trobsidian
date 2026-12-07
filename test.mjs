@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import posix from 'node:path/posix';
 let instance, response, doc='# Заголовок 😀\n\n- [ ] Задача\n**Жирный** и ==важно==\n[[Друг|Другой файл]]\n```js\n<script>\n```\n', path='/vault/Первый.md', storage={}, panels={}, selection, opened, notices=[], prompts=[], effects=[], syntax='Markdown';
-let root='/vault';const files={'/vault/Друг.md':'# Друг\n[[Первый]]','/vault/Первый.md':doc};
+let folders=0;let root='/vault';const files={'/vault/Друг.md':'# Друг\n[[Первый]]','/vault/Первый.md':doc};
 const enc=new TextEncoder(),dec=new TextDecoder();
 function memory(){return new Uint8Array(instance.exports.memory.buffer)}
 function resolve(p){let f=posix.resolve(root,p);if(!f.startsWith(root+'/'))throw Error('outside project');return f;}
-function host(method,p){switch(method){case 'info':return {path,root,syntax};case 'text':return doc;case 'storage_get':return storage[p.key]??null;case 'storage_set':storage[p.key]=p.value;return null;case 'panel':panels[p.id]=p.ui;return null;case 'show_panel':case 'status':return null;case 'notify':notices.push(p.text);return null;case 'select':selection=p;return null;case 'replace':effects.push(p);return null;case 'open_tab':throw Error('old anonymous TXT tab must never be used');case 'prompt':prompts.push(p);return null;case 'read_file':{let f=resolve(p.path);if(f.endsWith('/locked.md'))throw Error('Permission denied (os error 13)');if(!(f in files))throw Error('No such file or directory (os error 2)');return files[f];}case 'write_file':{files[resolve(p.path)]=p.text;return null;}case 'open_file':opened=resolve(p.path);return null;default:throw Error(method);}}
+function host(method,p){switch(method){case 'info':return {path,root,syntax};case 'text':return doc;case 'storage_get':return storage[p.key]??null;case 'storage_set':storage[p.key]=p.value;return null;case 'panel':panels[p.id]=p.ui;return null;case 'show_panel':case 'status':return null;case 'notify':notices.push(p.text);return null;case 'select':selection=p;return null;case 'replace':effects.push(p);return null;case 'open_tab':throw Error('old anonymous TXT tab must never be used');case 'prompt':prompts.push(p);return null;case 'read_file':{let f=resolve(p.path);if(f.endsWith('/locked.md'))throw Error('Permission denied (os error 13)');if(!(f in files))throw Error('No such file or directory (os error 2)');return files[f];}case 'write_file':{files[resolve(p.path)]=p.text;return null;}case 'open_file':opened=resolve(p.path);return null;case 'open_folder':assert.equal(p.path,'');folders++;return null;default:throw Error(method);}}
 const result=await WebAssembly.instantiate(fs.readFileSync('plugin.wasm'),{trorpad:{call(p,n){let m=JSON.parse(dec.decode(memory().subarray(p,p+n)));try{response=enc.encode(JSON.stringify({ok:host(m.method,m.params)}));}catch(e){response=enc.encode(JSON.stringify({error:e.message}));}return response.length;},take(p){memory().set(response,p);}}});instance=result.instance;
 function send(method,params){let b=enc.encode(JSON.stringify({method,params}));let p=instance.exports.trorpad_alloc(b.length);memory().set(b,p);assert.equal(instance.exports.trorpad_handle(p,b.length),0n);instance.exports.trorpad_free(p,b.length);}
 function command(id){send('command',{id});}function event(name,extra={}){send('event',{name,...extra});}function click(id,value=null,panel='notes'){event('panel',{panel,id,value});}function all(n){return [n,...(n.children??[]).flatMap(all)];}function get(panel,pred){let v=all(panels[panel]).find(pred);assert.ok(v,'UI node missing');return v;}
@@ -35,3 +35,19 @@ files['/vault/old.txt']='# Старый TXT\n';open('/vault/old.txt');command('e
 // stale field from another file should not change active document.
 field=input('source-md:');open('/vault/Друг.md');click(field.id,'overwrite');assert.equal(effects.length,0);click('backlinks',null,'vault');assert.ok(get('vault',n=>n.text==='/vault/Первый.md'));
 console.log('PASS: real .md creation, root-only project, editing visual blocks and fenced code, Unicode, deferred blur and mode switches, source MD/HTML, file persistence, TXT migration, existing-file and path protection, stale events, wiki links, backlinks, HTML export');
+
+// Open existing Markdown, without creating or changing files.
+files['/vault/Готовый.MD']='# Готовая заметка 😀\n- [ ] Проверка\n';
+files['/vault/sub/Ready.Markdown']='## Imported\n';
+let before=JSON.stringify(files);
+command("vault");assert.ok(get('notes',n=>n.id==='open_md'));assert.ok(get('vault',n=>n.id==='open_md'));
+click('open_md');assert.equal(prompts.at(-1).id,'open_md_path');answer('Готовый.MD');assert.equal(opened,'/vault/Готовый.MD');assert.equal(JSON.stringify(files),before);open(opened);assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Готовая заметка 😀'));
+command('md');field=input('source-md:');click(field.id,doc+'Новый текст\n');apply();save();assert.ok(files[path].endsWith('Новый текст\n'));
+click('open_md');answer('"/vault/sub/Ready.Markdown"');assert.equal(opened,'/vault/sub/Ready.Markdown');open(opened);assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Imported'));
+let last=opened;for(const invalid of ['missing.md','locked.md','../escape.md','old.txt','']){command('open_md');answer(invalid);assert.equal(opened,last);}
+command('open_md');root='/else';answer('wrong.md');assert.equal(opened,last);root='/vault';
+// Without a project the button opens the folder chooser, then prompts for the file.
+root=null;command('open_md');assert.equal(folders,1);root='/vault';event('folder',{path:root});assert.equal(prompts.at(-1).id,'open_md_path');answer('Друг.md');assert.equal(opened,'/vault/Друг.md');
+// Native file open also displays a ready Markdown note outside any project.
+root=null;path='/external/existing.md';doc='# Внешний файл\n';syntax='Markdown';event('opened');assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Внешний файл'));command('md');assert.equal(input('source-md:').value,doc);
+console.log('PASS: existing Markdown open, Unicode, case-insensitive extensions, quoted absolute and nested paths, no writes, invalid paths, root change, folder chooser and native open outside project');
