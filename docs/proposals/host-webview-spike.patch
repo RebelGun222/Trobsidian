@@ -1210,3 +1210,16 @@ index 0000000..6a3c737
 +        size: PhysicalSize::new(b.width as u32, b.height as u32).into(),
 +    }
 +}
+diff --git a/src/main.rs b/src/main.rs
+index 4dccbfb..21f0038 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,4 +1,7 @@
+-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
++#![cfg_attr(
++    any(not(debug_assertions), all(windows, feature = "trobsidian-webview-spike")),
++    windows_subsystem = "windows"
++)]
+ 
+ #[macro_use]
+ mod i18n;

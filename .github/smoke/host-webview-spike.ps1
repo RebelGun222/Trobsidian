@@ -56,6 +56,21 @@ public static class Stage0Ui {
   [StructLayout(LayoutKind.Sequential)] public struct Rect {public int left,top,right,bottom;}
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  public delegate bool EnumWindowsProc(IntPtr hwnd,IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback,IntPtr data);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,System.Text.StringBuilder buf,int max);
+  public static string Title(IntPtr hwnd) { var b=new System.Text.StringBuilder(512);GetWindowText(hwnd,b,b.Capacity);return b.ToString(); }
+  public static IntPtr Editor(uint expectedPid) {
+    IntPtr result=IntPtr.Zero;
+    EnumWindows((hwnd,data) => {
+      GetWindowThreadProcessId(hwnd,out uint pid);
+      if(pid!=expectedPid || !IsWindowVisible(hwnd) || !Title(hwnd).EndsWith("TrorPad",StringComparison.Ordinal))return true;
+      result=hwnd;return false;
+    },IntPtr.Zero);
+    return result;
+  }
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder buf,int max);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd,IntPtr insert,int x,int y,int w,int h,uint flags);
   public static string ClassName(IntPtr hwnd){var b=new System.Text.StringBuilder(100);GetClassName(hwnd,b,b.Capacity);return b.ToString();}
@@ -87,17 +102,18 @@ public static class Stage0Ui {
   [Stage0Ui]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
   $app = Start-Process -FilePath $exe -ArgumentList @("`"$vault`"", "`"$php`"", "`"$note`"") -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
   try {
+    $h = [IntPtr]::Zero
     for ($i=0; $i -lt 35; $i++) {
       $app.Refresh()
       if ($app.HasExited) { throw "TrorPad exited with $($app.ExitCode)" }
-      if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }
+      $h = [Stage0Ui]::Editor($app.Id)
+      if ($h -ne [IntPtr]::Zero) { break }
       Start-Sleep -Seconds 1
     }
-    $h = $app.MainWindowHandle
     if ($h -eq [IntPtr]::Zero) { throw 'No interactive TrorPad window in Windows runner' }
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $dpi = [Stage0Ui]::GetDpiForWindow($h)
-    Write-Output "Window $h, DPI $dpi, screen $screen"
+    Write-Output "Editor $h, class $([Stage0Ui]::ClassName($h)), title $([Stage0Ui]::Title($h)), DPI $dpi, screen $screen"
     function Capture($name) {
       $r = New-Object Stage0Ui+Rect
       if (![Stage0Ui]::GetWindowRect($h,[ref]$r)) { throw 'Window not visible' }
@@ -115,19 +131,17 @@ public static class Stage0Ui {
     }
     [Stage0Ui]::SetForegroundWindow($h) | Out-Null
     Start-Sleep -Seconds 2
-    [Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,960,700,4) | Out-Null
+    if (![Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,960,700,4)) { throw "Could not size the editor window" }
     Start-Sleep -Seconds 1
-    function Click($x,$y) {
-      $scale = $dpi / 96.0
-      [Stage0Ui]::Click($h,[int]($x*$scale),[int]($y*$scale),1)
-      Start-Sleep -Milliseconds 850
+    if ([Stage0Ui]::GetForegroundWindow() -ne $h) {
+      [Stage0Ui]::Click($h,160,-10,1)
+      Start-Sleep -Milliseconds 450
     }
-    function Different($a,$b) {
-      if ((Get-FileHash (Join-Path $out $a)).Hash -eq (Get-FileHash (Join-Path $out $b)).Hash) {
-        throw "$a and $b are identical; input may not have reached the desktop"
+    function Click($x,$y) {
+      if ([Stage0Ui]::GetForegroundWindow() -ne $h) {
+        Capture 'editor-not-foreground.png'
+        throw "Editor lost foreground before input at $x,$y"
       }
-    }
-    function Click($x,$y) {
       $scale = $dpi / 96.0
       [Stage0Ui]::Click($h,[int]($x*$scale),[int]($y*$scale),1)
       Start-Sleep -Milliseconds 650
@@ -146,7 +160,9 @@ public static class Stage0Ui {
     }
     Capture '01-native.png'
     Click 359 18
+    Capture '01a-plugins-menu.png'
     Click 379 51
+    Capture '01b-after-menu-selection.png'
     Require-State 'created' 1
     Require-State 'visible' 1
     Capture '02-visible-with-native-tabs.png'
@@ -162,9 +178,9 @@ public static class Stage0Ui {
     $hidden = Count-State 'hidden'
     Click 318 54
     Require-State 'hidden' ($hidden+1)
-    $app.Refresh()
-    if ($app.MainWindowTitle -notmatch '^Index\.php') {
-      throw "Expected native PHP to be active, got $($app.MainWindowTitle)"
+    $activeTitle = [Stage0Ui]::Title($h)
+    if ($activeTitle -notmatch '^Index\.php') {
+      throw "Expected native PHP to be active, got $activeTitle"
     }
     Capture '05-php-hides-child.png'
     $visible = Count-State 'visible'
