@@ -1,4 +1,5 @@
 /* Native, read-only projection of MD4C events onto TrorPad API 8 widgets. */
+#include "properties.h"
 #define NOTE_HEADINGS 512
 #define NOTE_REFS 256
 typedef struct { char title[512]; unsigned level, pos; } NoteHeading;
@@ -7,9 +8,10 @@ typedef struct {
     char widget[4*N];
     NoteHeading headings[NOTE_HEADINGS];
     NoteRef refs[NOTE_REFS];
+    NoteProperty properties[MAX_PROPERTIES];
     uint64_t digest;
     size_t size;
-    unsigned headings_count, refs_count;
+    unsigned headings_count, refs_count, properties_count;
     int valid, failed, headings_limited, refs_limited;
 } MarkdownModel;
 static MarkdownModel reading_model;
@@ -26,7 +28,7 @@ typedef struct {
     B text, ref_label;
     MarkdownModel *model;
     const char*source;
-    size_t source_len, heading_byte, position_byte;
+    size_t source_len, base_byte, heading_byte, position_byte;
     unsigned position_chars, image_depth;
     int ref_index;
     unsigned depth, quotes, level, blocks, table_id, rows;
@@ -106,7 +108,7 @@ static int reading_enter(MD_BLOCKTYPE type, void *details, void *user) {
         case MD_BLOCK_QUOTE: reading_flush(r); r->quotes++; break;
         case MD_BLOCK_H: {
             const MD_BLOCK_H_DETAIL *h=details;
-            reading_flush(r);r->level=h->level;r->heading_byte=h->content_offset;
+            reading_flush(r);r->level=h->level;r->heading_byte=r->base_byte+h->content_offset;
             break;
         }
         case MD_BLOCK_CODE: reading_flush(r); r->kind=type; break;
@@ -235,11 +237,12 @@ static MarkdownModel* model_for(MarkdownModel*m,const char*s){
     m->valid=1;m->digest=d;m->size=size;
     m->headings_count=m->refs_count=0;m->headings_limited=m->refs_limited=0;
     B tree=buf(m->widget,sizeof m->widget);startpanel(&tree);
+    const char*body=properties_parse(s,m->properties,&m->properties_count);
     Reading r={.ui=&tree,.text=buf(linebuf,sizeof linebuf),.model=m,
-        .source=s,.source_len=size,.ref_index=-1};
+        .source=s,.source_len=size,.base_byte=(size_t)(body-s),.ref_index=-1};
     MD_PARSER parser={.flags=MARKDOWN_FLAGS,.enter_block=reading_enter,.leave_block=reading_leave,
         .enter_span=reading_span_enter,.leave_span=reading_span_leave,.text=reading_text};
-    int result=md_parse(s,(MD_SIZE)size,&parser,&r);
+    int result=md_parse(body,(MD_SIZE)(size-(size_t)(body-s)),&parser,&r);
     endcol(&tree);m->failed=result!=0||tree.fail;
     if(m->failed)m->headings_count=m->refs_count=0;
     return m;

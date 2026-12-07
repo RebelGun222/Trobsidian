@@ -14,7 +14,7 @@ static unsigned count, mode, shown, api, note_count, revision;
 static uint64_t digest;
 static int has_doc, is_html, has_root, doc_too_large;
 static char pending_text[4*N], pending_root[4096], pending_ext[16];
-static int pending_create, pending_open, pending_preview, outline_visible;
+static int pending_create, pending_open, pending_preview, outline_visible, vault_context;
 static char open_root[4096], quick_root[4096];
 static int pending_quick;
 static char dir_paths[MAX_DIRS][4096], scan_data[SCAN_BYTES], scan_root[4096], tree_root[4096], chosen_dir[4096], mkdir_root[4096];
@@ -129,13 +129,14 @@ static int getid(const char*id,const char*prefix,unsigned*out){if(!starts(id,pre
 typedef struct { const char *label,*id; } MenuItem;
 static const MenuItem note_actions[]={
     {"Быстрый переход","quick"},{"Ссылки заметки","note_links"},{"Оглавление","show_outline"},
+    {"Свойства","properties"},{"Добавить / убрать закладку","bookmark_toggle"},
     {"Открыть MD…","open_md"},{"Новая заметка","new_note"},{"HTML-код","html"},
     {"HTML-предпросмотр…","web_preview"},{"Сохранить как MD…","export_md"},{"Сохранить как HTML…","export_html"}
 };
 static const MenuItem vault_actions[]={
     {"Быстрый переход","quick"},{"Открыть MD…","open_md"},{"Открыть базу…","choose_vault"},
     {"Создать базу…","new_vault"},{"Новая папка…","new_folder"},{"Обновить дерево…","scan_vault"},
-    {"Обратные ссылки","backlinks"}
+    {"Обратные ссылки","backlinks"},{"Закладки","bookmarks"}
 };
 #define ITEMS(x) (sizeof(x)/sizeof(*(x)))
 static void open_menu(int side){
@@ -190,8 +191,10 @@ static void folder_tree(B*b,const char*parent,unsigned depth){if(depth>32)return
 static void infer_parents(const char*item){const char*r=relative(item);if(!r)return;for(const char*p=r;*p;p++)if(sep(*p)){char q[4096];cut(q,sizeof q,item,p);add_unique(dir_paths,&dir_count,MAX_DIRS,q);}}
 static void infer_dirs(void){/* Reconstruct ancestors of cached notes and newly created folders. */for(unsigned i=0;i<note_count;i++)infer_parents(note_paths[i]);unsigned n=dir_count;for(unsigned i=0;i<n;i++)infer_parents(dir_paths[i]);}
 static void vault_tree(B*b){infer_dirs();order_paths(dir_paths,dir_order,dir_count);order_paths(note_paths,note_order,note_count);cp(tree_root,sizeof tree_root,root);char selected[128]="";for(unsigned i=0;i<note_count;i++)if(same_path(path,note_paths[i]))makeid(selected,"open:",i);child(b);add(b,"{\"type\":\"tree\",\"id\":\"vault_tree\",\"height\":460,\"selected\":");quote(b,selected);add(b,",\"items\":[");folder_tree(b,root,0);add(b,"]}");}
+static void context_content(B*b);
 static void vault_panel(void){
     B b=buf(panel,J);startpanel(&b);
+    if(vault_context){context_content(&b);publish(&b,"vault");return;}
     textnode(&b,"heading",has_root?base(root):"База знаний");
     startcol(&b,"row");
     if(has_root)button(&b,"new_note","+ Заметка",0);
@@ -361,7 +364,7 @@ static void web_preview(void){
 static int same_snapshot(void){uint64_t old=digest;if(!load_doc()||hash(doc)!=old||!eq(path,oldpath)||!eq(root,oldroot)){refresh();notify("Документ изменился. Повторите действие.");return 0;}return 1;}
 static int open_path(const char*s){return call1("open_file","path",s)!=0;}
 #include "note_links.h"
-static void backlinks(void){if(!load_doc()||!has_root||!markdown_path(path))return;load_registry();char name[4096];cp(name,sizeof name,base(path));char*dot=0;for(char*p=name;*p;p++)if(*p=='.')dot=p;if(dot)*dot=0;B b=buf(panel,J);startpanel(&b);textnode(&b,"heading","Обратные ссылки (индекс открытых файлов)");button(&b,"refresh","Назад",0);unsigned found=0;for(unsigned i=0;i<note_count;i++){if(eq(note_paths[i],path))continue;const char*v=call1("read_file","path",note_paths[i]);if(!decode(v,tmp,sizeof tmp))continue;const char*p=tmp;int match=0;while((p=find(p,"[["))){const char*e=find(p+2,"]]");if(!e)break;const char*q=p+2;while(q<e&&*q!='|'&&*q!='#')q++;cut(token,sizeof token,p+2,q);if(eq(token,name)||eq(token,base(path))){match=1;break;}p=e+2;}if(match){char id[128];makeid(id,"open:",i);button(&b,id,note_paths[i],0);found++;}}if(!found)textnode(&b,"text","В индексированных файлах ссылок по имени не найдено.");publish(&b,"vault");}
+#include "knowledge.h"
 static void action(const char*id,const char*value){unsigned pos=0;int k;
 if(eq(id,"note_menu")||eq(id,"vault_menu")){
     char label[160];int side=eq(id,"vault_menu");
@@ -374,9 +377,21 @@ if(eq(id,"note_menu")||eq(id,"vault_menu")){
     return;
 }
 if(eq(id,"web_preview")){web_preview();return;}
-if(eq(id,"show_outline")){outline_visible=1;show("vault");return;}
+if(eq(id,"show_outline")){vault_context=0;outline_visible=1;show("vault");return;}
 if(eq(id,"outline")){outline_visible=!outline_visible;refresh();return;}
 if(eq(id,"note_links")){pick_note_link();return;}
+if(eq(id,"backlinks")||eq(id,"properties")||eq(id,"bookmarks")){
+    vault_context=eq(id,"backlinks")?1:eq(id,"properties")?2:3;show("vault");return;
+}
+if(eq(id,"bookmark_toggle")){bookmark_toggle();return;}
+if(eq(id,"vault_return")){vault_context=0;refresh();return;}
+if((k=getid(id,"graph:",&pos))){if(k==1&&same_snapshot()&&pos<graph_files_n)
+    open_reading(graph_files[pos].path);return;}
+if((k=getid(id,"bookmark:",&pos))){if(k==1&&same_snapshot()){
+    load_bookmarks();char target[4096];
+    if(pos<bookmarks_n&&full_path(target,bookmarks[pos])&&call1("read_file","path",target))open_reading(target);
+    else notify("Заметка закладки недоступна.");
+}return;}
 if((k=getid(id,"source-md:",&pos))||(k=getid(id,"source-html:",&pos))){
     if(k==1&&same_snapshot()&&(is_html==starts(id,"source-html:"))&&decode(value,tmp,sizeof tmp)){
         if(!eq(doc,tmp))replace_at(0,count,tmp);
@@ -401,7 +416,7 @@ if(eq(id,"write")||eq(id,"native")){
 if(eq(id,"vault_tree")){char picked[128];if(!decode(field(value,"id"),picked,sizeof picked))return;load_doc();if(!eq(root,tree_root))return;load_registry();unsigned index=0;if(starts(picked,"dir:")){for(unsigned i=0;i<dir_count;i++){char id[128];directory_id(id,dir_paths[i]);if(eq(picked,id)){cp(chosen_dir,sizeof chosen_dir,dir_paths[i]);break;}}return;}if(getid(picked,"open:",&index)==1&&index<note_count){if(!open_reading(note_paths[index]))notify("Заметка недоступна.");return;}return;}
 if(eq(id,"scan_vault")){load_doc();load_registry();if(scan_vault()){remember();if(shown&1)notes_panel();if(shown&2)vault_panel();}return;}
 if(eq(id,"new_vault")){choose_vault();return;}if(eq(id,"new_folder")){new_folder();return;}
-if(eq(id,"quick")){quick_pick();return;}if(eq(id,"notes")||eq(id,"md")||eq(id,"html")){cancel_navigation();mode=eq(id,"notes")?3:eq(id,"md")?1:2;show("notes");}else if(eq(id,"vault"))show("vault");else if(eq(id,"refresh"))refresh();else if(eq(id,"export_md"))export_doc(0);else if(eq(id,"export_html"))export_doc(1);else if(eq(id,"new_note"))new_note();else if(eq(id,"open_md"))request_open();else if(eq(id,"choose_vault"))choose_vault();else if(eq(id,"backlinks"))backlinks();else{unsigned pos=0;int k=getid(id,"jump:",&pos);if(k==1&&same_snapshot()){
+if(eq(id,"quick")){quick_pick();return;}if(eq(id,"notes")||eq(id,"md")||eq(id,"html")){cancel_navigation();mode=eq(id,"notes")?3:eq(id,"md")?1:2;show("notes");}else if(eq(id,"vault")){vault_context=0;show("vault");}else if(eq(id,"refresh"))refresh();else if(eq(id,"export_md"))export_doc(0);else if(eq(id,"export_html"))export_doc(1);else if(eq(id,"new_note"))new_note();else if(eq(id,"open_md"))request_open();else if(eq(id,"choose_vault"))choose_vault();else{unsigned pos=0;int k=getid(id,"jump:",&pos);if(k==1&&same_snapshot()){
     MarkdownModel*m=model_for(&reading_model,doc);
     if(pos<m->headings_count)reveal_source_at(m->headings[pos].pos,1);
     return;
@@ -416,8 +431,8 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
     if(!decode(field(s,"method"),method,sizeof method))return 0;
     if(eq(method,"initialize")){
         api=num(field(params,"api"));mode=3;shown=revision=0;
-        pending_create=pending_open=pending_quick=pending_preview=outline_visible=0;
-        registry_root[0]=oldroot[0]=oldpath[0]=0;digest=0;
+        pending_create=pending_open=pending_quick=pending_preview=outline_visible=vault_context=0;
+        registry_root[0]=oldroot[0]=oldpath[0]=graph_root[0]=bookmark_root[0]=0;graph_files_n=graph_edges_n=bookmarks_n=0;lookup_ready=0;digest=0;
         cancel_dialog();cancel_navigation();return 0;
     }
     if(eq(method,"command")){
@@ -445,8 +460,9 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
     }else if(eq(name,"status")){
         cancel_dialog();cancel_navigation();show("notes");
     }else if(eq(name,"folder")){
-        cancel_dialog();cancel_navigation();update(1);
+        cancel_dialog();cancel_navigation();load_doc();graph_scope();vault_context=0;update(1);
     }else if(eq(name,"opened")||eq(name,"changed")||eq(name,"saved")||eq(name,"activeChanged")){
+        if(!eq(name,"changed")){load_doc();load_registry();remember();graph_feed(eq(name,"saved")||eq(name,"opened"));}
         if((eq(name,"opened")||eq(name,"activeChanged"))&&finish_reading_navigation(name))return 0;
         if(eq(name,"opened")&&shown&&load_doc()&&markdown_path(path)){mode=3;update(1);}
         else if(shown)update(0);

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import posix from 'node:path/posix';
 let panelShows=[];
 let instance, response, doc='# Заголовок 😀\n\n- [ ] Задача\n**Жирный** и ==важно==\n[[Друг|Другой файл]]\n```js\n<script>\n```\n', path='/vault/Первый.md', storage={}, panels={}, selection, opened, notices=[], prompts=[], effects=[], syntax='Markdown';
-let folders=0;let shellCommands=[], scanOverride=null;let directories=new Set(['/vault/sub','/vault/empty']);let root='/vault';const files={'/vault/Друг.md':'# Друг\n[[Первый]]','/vault/Первый.md':doc};
+let folders=0, diskReads=0;let shellCommands=[], scanOverride=null;let directories=new Set(['/vault/sub','/vault/empty']);let root='/vault';const files={'/vault/Друг.md':'# Друг\n[[Первый]]','/vault/Первый.md':doc};
 const enc=new TextEncoder(),dec=new TextDecoder();
 function memory(){return new Uint8Array(instance.exports.memory.buffer)}
 function resolve(p){let f=posix.resolve(root,p);if(!f.startsWith(root+'/'))throw Error('outside project');return f;}
-function host(method,p){switch(method){case 'info':return {path,root,syntax};case 'text':return doc;case 'storage_get':return storage[p.key]??null;case 'storage_set':storage[p.key]=p.value;return null;case 'panel':panels[p.id]=p.ui;return null;case 'show_panel':panelShows.push(p.id);return null;case 'status':return null;case 'notify':notices.push(p.text);return null;case 'select':selection=p;return null;case 'replace':effects.push(p);return null;case 'open_tab':throw Error('old anonymous TXT tab must never be used');case 'pick':case 'prompt':prompts.push(p);return null;case 'read_file':{let f=resolve(p.path);if(f.endsWith('/locked.md'))throw Error('Permission denied (os error 13)');if(!(f in files))throw Error('No such file or directory (os error 2)');return files[f];}case 'write_file':{files[resolve(p.path)]=p.text;return null;}case 'open_file':opened=/^[A-Z]:/i.test(root)?p.path:resolve(p.path);return null;case 'exec':{shellCommands.push(p);if(p.reason.includes('прочитать')){if(scanOverride)return scanOverride;let lines=[...directories].filter(x=>x.startsWith(root+'/')).map(x=>'D\t./'+x.slice(root.length+1));for(const x of Object.keys(files))if(x.startsWith(root+'/')&&/\.m(?:d|arkdown)$/i.test(x)&&!x.includes('/.obsidian/'))lines.push('F\t./'+x.slice(root.length+1));return {code:0,stdout:lines.join('\n')+'\n__TROBSIDIAN_END__\n',stderr:''};}return {code:0,stdout:'',stderr:''};}case 'open_folder':assert.equal(p.path,'');folders++;return null;default:throw Error(method);}}
+function host(method,p){switch(method){case 'info':return {path,root,syntax};case 'text':return doc;case 'storage_get':return storage[p.key]??null;case 'storage_set':storage[p.key]=p.value;return null;case 'panel':panels[p.id]=p.ui;return null;case 'show_panel':panelShows.push(p.id);return null;case 'status':return null;case 'notify':notices.push(p.text);return null;case 'select':selection=p;return null;case 'replace':effects.push(p);return null;case 'open_tab':throw Error('old anonymous TXT tab must never be used');case 'pick':case 'prompt':prompts.push(p);return null;case 'read_file':{diskReads++;let f=resolve(p.path);if(f.endsWith('/locked.md'))throw Error('Permission denied (os error 13)');if(!(f in files))throw Error('No such file or directory (os error 2)');return files[f];}case 'write_file':{files[resolve(p.path)]=p.text;return null;}case 'open_file':opened=/^[A-Z]:/i.test(root)?p.path:resolve(p.path);return null;case 'exec':{shellCommands.push(p);if(p.reason.includes('прочитать')){if(scanOverride)return scanOverride;let lines=[...directories].filter(x=>x.startsWith(root+'/')).map(x=>'D\t./'+x.slice(root.length+1));for(const x of Object.keys(files))if(x.startsWith(root+'/')&&/\.m(?:d|arkdown)$/i.test(x)&&!x.includes('/.obsidian/'))lines.push('F\t./'+x.slice(root.length+1));return {code:0,stdout:lines.join('\n')+'\n__TROBSIDIAN_END__\n',stderr:''};}return {code:0,stdout:'',stderr:''};}case 'open_folder':assert.equal(p.path,'');folders++;return null;default:throw Error(method);}}
 const result=await WebAssembly.instantiate(fs.readFileSync('plugin.wasm'),{trorpad:{call(p,n){let m=JSON.parse(dec.decode(memory().subarray(p,p+n)));try{response=enc.encode(JSON.stringify({ok:host(m.method,m.params)}));}catch(e){response=enc.encode(JSON.stringify({error:e.message}));}return response.length;},take(p){memory().set(response,p);}}});instance=result.instance;
 function send(method,params){let b=enc.encode(JSON.stringify({method,params}));let p=instance.exports.trorpad_alloc(b.length);memory().set(b,p);assert.equal(instance.exports.trorpad_handle(p,b.length),0n);instance.exports.trorpad_free(p,b.length);}
 function command(id){send('command',{id});}function event(name,extra={}){send('event',{name,...extra});}function click(id,value=null,panel='notes'){
@@ -48,7 +48,7 @@ command('new_note');answer('Планы.md');assert.equal(files[path],saved);comm
 // Migrate the old .txt to actual Markdown without modifying .txt.
 files['/vault/old.txt']='# Старый TXT\n';open('/vault/old.txt');command('export_md');answer('old');assert.equal(files['/vault/old.md'],files['/vault/old.txt']);open('/vault/old.md');assert.equal(syntax,'Markdown');command('md');field=input('source-md:');click(field.id,'# Настоящий Markdown\n');apply();save();assert.equal(files['/vault/old.md'],'# Настоящий Markdown\n');assert.equal(files['/vault/old.txt'],'# Старый TXT\n');
 // stale field from another file should not change active document.
-field=input('source-md:');open('/vault/Друг.md');click(field.id,'overwrite');assert.equal(effects.length,0);click('backlinks',null,'vault');assert.ok(get('vault',n=>n.text==='/vault/Первый.md'));
+field=input('source-md:');open('/vault/Друг.md');click(field.id,'overwrite');assert.equal(effects.length,0);click('backlinks',null,'vault');assert.ok(get('vault',n=>n.text==='Первый.md'));
 console.log('PASS: real .md creation, root-only project, native editing handoff, Unicode, deferred blur and mode switches, source MD/HTML, file persistence, TXT migration, existing-file and path protection, stale events, wiki links, backlinks, HTML export');
 
 // Open existing Markdown, without creating or changing files.
@@ -233,3 +233,38 @@ open('/vault/Locator.md');
 click('note_menu','Ссылки заметки');answer(prompts.at(-1).items[2]);
 assert.equal(selection.head,Array.from('Пролог 😀\r\n\r\n').length,'percent-encoded local link jumps within current source');
 console.log('PASS: parse-shared outline, Setext CRLF Unicode, aliases, duplicate choice, and cross-note heading jump');
+
+// Saved-state index, conservative properties, and per-vault bookmarks.
+files['/vault/Meta.md']='---\r\ntags: [проект, тест]\r\nstatus: draft\r\n---\r\n\r\n# Название\r\n\r\n[Статья](Target.md)\r\n```md\r\n[[Phantom]]\r\n```';
+files['/vault/Target.md']='# Цель\n';
+files['/vault/Phantom.md']='# Ложная\n';
+open('/vault/Meta.md');command('notes');
+assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Название'));
+assert.ok(!all(panels.notes).some(n=>n.text?.includes('status:')));
+click('note_menu','Свойства');
+assert.ok(get('vault',n=>n.text==='[проект, тест]'));
+assert.ok(get('vault',n=>n.text==='draft'));
+assert.ok(files['/vault/Meta.md'].startsWith('---\r\n'));
+click('note_menu','Добавить / убрать закладку');
+click('vault_return',null,'vault');
+click('vault_menu','Закладки','vault');
+assert.ok(get('vault',n=>n.text==='Meta.md'&&n.id.startsWith('bookmark:')));
+open('/vault/Target.md');let readsBefore=diskReads;
+click('backlinks',null,'vault');
+assert.equal(diskReads,readsBefore,'backlinks query must not read notes from disk');
+assert.ok(get('vault',n=>n.text==='Meta.md'));
+open('/vault/Phantom.md');click('backlinks',null,'vault');
+assert.ok(!all(panels.vault).some(n=>n.text==='Meta.md'));
+open('/vault/Meta.md');doc='# Теперь без ссылки\n';event('changed');
+open('/vault/Target.md');click('backlinks',null,'vault');
+assert.ok(get('vault',n=>n.text==='Meta.md'),'unsaved changes may not replace persisted references');
+open('/vault/Meta.md');doc='# Теперь без ссылки\n';save();
+open('/vault/Target.md');click('backlinks',null,'vault');
+assert.ok(!all(panels.vault).some(n=>n.text==='Meta.md'),'saved changes remove old references');
+root='/another';path='/another/Outside.md';doc='# Other';files[path]=doc;event('folder');
+command('vault');click('vault_menu','Закладки','vault');
+assert.ok(!all(panels.vault).some(n=>n.text==='Meta.md'),'bookmarks do not leak across vaults');
+root='/vault';open('/vault/Meta.md');
+command('vault');click('vault_menu','Закладки','vault');
+assert.ok(get('vault',n=>n.text==='Meta.md'&&n.id.startsWith('bookmark:')));
+console.log('PASS: document properties, saved backlink index without query-time disk reads, and isolated bookmarks');
