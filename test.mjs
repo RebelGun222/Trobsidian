@@ -85,3 +85,9 @@ root='/vault';path='/outside/Foreign.md';doc='# External\n';syntax='Markdown';ev
 command('vault');assert.ok(items(get('vault',n=>n.type==='tree').items).some(n=>n.label==='empty'),'empty folders survive vault switch');
 command('new_folder');answer('New/Deep/Leaf');tree=get('vault',n=>n.type==='tree');assert.ok(items(tree.items).some(n=>n.label==='Leaf'),'all intermediate folders are shown');
 console.log('PASS: external files excluded, empty directory cache, new folder ancestors');
+
+let commandsBefore=shellCommands.length;
+command('choose_vault');event('folder');event('folder');event('opened');event('activeChanged');event('saved');event('changed');assert.equal(shellCommands.length,commandsBefore,'opening and passive events must never execute commands');
+command('scan_vault');assert.equal(shellCommands.length,commandsBefore+1,'explicit scan sends exactly one command');
+root='C:\\Vault';path=null;doc='';syntax='';event('folder');scanOverride={code:0,stdout:'__TROBSIDIAN_END__\r\n',stderr:''};command('scan_vault');assert.ok(shellCommands.at(-1).command.includes('-Command "'));assert.ok(!shellCommands.at(-1).command.includes('-EncodedCommand'));scanOverride=null;
+console.log('PASS: no automatic shell, explicit scan only, readable Windows command');
