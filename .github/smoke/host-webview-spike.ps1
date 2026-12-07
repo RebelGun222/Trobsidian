@@ -195,18 +195,32 @@ public static class Stage0Ui {
       [System.Windows.Forms.SendKeys]::SendWait('^v')
       Start-Sleep -Milliseconds 300
     }
-    function Require-FocusedText($expected, $stage, [switch]$Exact) {
+    function Require-FocusedText($expected, $stage, [switch]$Exact, [switch]$ReturnValue) {
       [System.Windows.Forms.Clipboard]::SetText('sentinel before copy')
       [System.Windows.Forms.SendKeys]::SendWait('^a')
       [System.Windows.Forms.SendKeys]::SendWait('^c')
       Start-Sleep -Milliseconds 300
       $actual = [System.Windows.Forms.Clipboard]::GetText()
-      if ($Exact) { $matches = $actual -ceq $expected }
-      else { $matches = $actual.Contains($expected) }
-      if (!$matches) {
+      if ($Exact) { $matchesText = $actual -ceq $expected }
+      else { $matchesText = $actual.Contains($expected) }
+      if (!$matchesText) {
         Capture ("failed-focus-" + $stage + ".png")
         throw "Expected focused control contents at $stage"
       }
+      if ($ReturnValue) { return $actual }
+    }
+    function Require-DirtyPhpTitle($stage) {
+      $expected = '● Index.php — TrorPad'
+      for ($i=0; $i -lt 12; $i++) {
+        $title = [Stage0Ui]::Title($h)
+        if ($title -ceq $expected) {
+          Write-Output "Unsaved PHP title confirmed at ${stage}: $title"
+          return
+        }
+        Start-Sleep -Milliseconds 250
+      }
+      Capture ("failed-native-title-" + $stage + ".png")
+      throw "Expected '$expected' at ${stage}; found '$title'"
     }
     Capture '01-native.png'
     Click 359 18
@@ -242,7 +256,9 @@ public static class Stage0Ui {
     Click 360 133
     [System.Windows.Forms.SendKeys]::SendWait('^{END}')
     Write-ClipboardText ' // unsaved native probe'
-    Require-FocusedText 'unsaved native probe' 'native-before-cycles'
+    Require-DirtyPhpTitle 'before-cycles'
+    $beforeNative = Require-FocusedText 'unsaved native probe' 'native-before-cycles' -ReturnValue
+    if (!$beforeNative.Contains('<?php echo 42;')) { throw 'Synthetic PHP header must remain in the edited buffer' }
     [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}')
     $visible = Count-State 'visible'
     Click 359 18
@@ -273,9 +289,9 @@ public static class Stage0Ui {
     $hidden = Count-State 'hidden'
     Click 318 54
     Require-State 'hidden' ($hidden+1)
-    if ([Stage0Ui]::Title($h) -notmatch '^Index\.php') { throw 'PHP did not regain focus at the end' }
+    Require-DirtyPhpTitle 'after-cycles'
     Click 360 133
-    Require-FocusedText 'unsaved native probe' 'native-after-cycles'
+    Require-FocusedText $beforeNative 'native-after-cycles' -Exact
     Capture '07-native-unsaved-after-cycles.png'
     Write-Output 'Thirty close/reopen cycles painted one page each; unsaved native text survived.'
 
