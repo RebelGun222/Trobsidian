@@ -1,0 +1,1212 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 88eaf76..1ea49ca 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -146,7 +146,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0fca89247609239eeb6915e6991111866b92d7b31025e69302bbf430cc4d2c38"
+ dependencies = [
+  "cfg-if",
+- "getrandom 0.3.4",
+  "getrandom 0.4.3",
+  "once_cell",
+  "serde",
+@@ -172,7 +171,7 @@ dependencies = [
+  "android-properties",
+  "bitflags 2.13.2",
+  "cc",
+- "jni",
++ "jni 0.22.4",
+  "libc",
+  "log",
+  "ndk",
+@@ -504,7 +503,16 @@ version = "0.10.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "09ec2f926cc3060f09db9ebc5b52823d85268d24bb917e472c0c4bea35780a7d"
+ dependencies = [
+- "bit-vec",
++ "bit-vec 0.9.1",
++]
++
++[[package]]
++name = "bit-set"
++version = "0.11.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c"
++dependencies = [
++ "bit-vec 0.10.2",
+ ]
+ 
+ [[package]]
+@@ -513,6 +521,12 @@ version = "0.9.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
+ 
++[[package]]
++name = "bit-vec"
++version = "0.10.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0"
++
+ [[package]]
+ name = "bitflags"
+ version = "1.3.2"
+@@ -742,6 +756,12 @@ dependencies = [
+  "shlex",
+ ]
+ 
++[[package]]
++name = "cesu8"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c"
++
+ [[package]]
+ name = "cfg-expr"
+ version = "0.15.8"
+@@ -880,6 +900,16 @@ version = "0.10.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+ 
++[[package]]
++name = "cookie"
++version = "0.18.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
++dependencies = [
++ "time",
++ "version_check",
++]
++
+ [[package]]
+ name = "core-foundation"
+ version = "0.9.4"
+@@ -993,6 +1023,15 @@ dependencies = [
+  "cfg-if",
+ ]
+ 
++[[package]]
++name = "crossbeam-channel"
++version = "0.5.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
++dependencies = [
++ "crossbeam-utils",
++]
++
+ [[package]]
+ name = "crossbeam-queue"
+ version = "0.3.14"
+@@ -1035,6 +1074,29 @@ dependencies = [
+  "rand_core",
+ ]
+ 
++[[package]]
++name = "cssparser"
++version = "0.38.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59"
++dependencies = [
++ "cssparser-macros",
++ "dtoa-short",
++ "itoa",
++ "phf 0.14.0",
++ "smallvec",
++]
++
++[[package]]
++name = "cssparser-macros"
++version = "0.7.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
++dependencies = [
++ "quote",
++ "syn 3.0.10",
++]
++
+ [[package]]
+ name = "ctutils"
+ version = "0.4.8"
+@@ -1111,6 +1173,27 @@ version = "0.5.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
+ 
++[[package]]
++name = "derive_more"
++version = "2.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d751e9e49156b02b44f9c1815bcb94b984cdcc4396ecc32521c739452808b134"
++dependencies = [
++ "derive_more-impl",
++]
++
++[[package]]
++name = "derive_more-impl"
++version = "2.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "799a97264921d8623a957f6c3b9011f3b5492f557bbb7a5a19b7fa6d06ba8dcb"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "rustc_version",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "derive_utils"
+ version = "0.16.0"
+@@ -1144,6 +1227,27 @@ dependencies = [
+  "ctutils",
+ ]
+ 
++[[package]]
++name = "dirs"
++version = "7.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8d57d423b3c82e89b9a24ca3091fee61f456a26edbd28d26c65906f4bc1dcd8f"
++dependencies = [
++ "dirs-sys",
++]
++
++[[package]]
++name = "dirs-sys"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e01a3366d27ee9890022452ee61b2b63a67e6f13f58900b651ff5665f0bb1fab"
++dependencies = [
++ "libc",
++ "option-ext",
++ "redox_users",
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "dispatch"
+ version = "0.2.0"
+@@ -1191,6 +1295,21 @@ dependencies = [
+  "litrs",
+ ]
+ 
++[[package]]
++name = "dom_query"
++version = "0.30.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b35b4f772a1a8b88e5545a67c2d3a62a93d4edccc5a68f2145fe52e39c96d275"
++dependencies = [
++ "bit-set 0.11.1",
++ "cssparser",
++ "foldhash 0.2.0",
++ "html5ever",
++ "precomputed-hash",
++ "selectors",
++ "tendril",
++]
++
+ [[package]]
+ name = "downcast-rs"
+ version = "1.2.1"
+@@ -1224,6 +1343,21 @@ dependencies = [
+  "windows-core 0.58.0",
+ ]
+ 
++[[package]]
++name = "dtoa"
++version = "1.0.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590"
++
++[[package]]
++name = "dtoa-short"
++version = "0.3.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87"
++dependencies = [
++ "dtoa",
++]
++
+ [[package]]
+ name = "dunce"
+ version = "1.0.5"
+@@ -2269,6 +2403,17 @@ dependencies = [
+  "digest 0.11.3",
+ ]
+ 
++[[package]]
++name = "html5ever"
++version = "0.40.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "456a1a377e608e555d22ddab27ac0114bc7a7b4199078108e34c2aeae6c9b130"
++dependencies = [
++ "log",
++ "markup5ever",
++ "memchr",
++]
++
+ [[package]]
+ name = "http"
+ version = "1.5.0"
+@@ -2515,6 +2660,22 @@ dependencies = [
+  "syn 3.0.10",
+ ]
+ 
++[[package]]
++name = "jni"
++version = "0.21.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1a87aa2bb7d2af34197c04845522473242e1aa17c12f4935d5856491a7fb8c97"
++dependencies = [
++ "cesu8",
++ "cfg-if",
++ "combine",
++ "jni-sys 0.3.1",
++ "log",
++ "thiserror 1.0.69",
++ "walkdir",
++ "windows-sys 0.45.0",
++]
++
+ [[package]]
+ name = "jni"
+ version = "0.22.4"
+@@ -2805,6 +2966,17 @@ version = "0.18.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
+ 
++[[package]]
++name = "markup5ever"
++version = "0.40.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0ab3dc68ac4a0f5719e560136778c1ee716e296030d75dbd4484e37e39e3a842"
++dependencies = [
++ "log",
++ "tendril",
++ "web_atoms",
++]
++
+ [[package]]
+ name = "md-5"
+ version = "0.11.0"
+@@ -2944,7 +3116,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "fd0dd362bf26c0ffdd143df6da66a25d287e196eff482f117771010b207ad163"
+ dependencies = [
+  "arrayvec",
+- "bit-set",
++ "bit-set 0.10.0",
+  "bitflags 2.13.2",
+  "cfg-if",
+  "cfg_aliases 0.2.2",
+@@ -3030,6 +3202,12 @@ dependencies = [
+  "jni-sys 0.3.1",
+ ]
+ 
++[[package]]
++name = "new_debug_unreachable"
++version = "1.0.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
++
+ [[package]]
+ name = "nix"
+ version = "0.28.0"
+@@ -3181,6 +3359,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
+ dependencies = [
+  "objc2-encode",
++ "objc2-exception-helper",
+ ]
+ 
+ [[package]]
+@@ -3368,6 +3547,15 @@ version = "4.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
+ 
++[[package]]
++name = "objc2-exception-helper"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c7a1c5fbb72d7735b076bb47b578523aedc40f3c439bea6dfd595c089d79d98a"
++dependencies = [
++ "cc",
++]
++
+ [[package]]
+ name = "objc2-foundation"
+ version = "0.2.2"
+@@ -3539,6 +3727,20 @@ dependencies = [
+  "objc2-foundation 0.2.2",
+ ]
+ 
++[[package]]
++name = "objc2-web-kit"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b2e5aaab980c433cf470df9d7af96a7b46a9d892d521a2cbbb2f8a4c16751e7f"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2 0.6.2",
++ "objc2 0.6.5",
++ "objc2-app-kit 0.3.2",
++ "objc2-core-foundation",
++ "objc2-foundation 0.3.2",
++]
++
+ [[package]]
+ name = "ocb3"
+ version = "0.2.0"
+@@ -3632,6 +3834,12 @@ dependencies = [
+  "vcpkg",
+ ]
+ 
++[[package]]
++name = "option-ext"
++version = "0.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
++
+ [[package]]
+ name = "orbclient"
+ version = "0.3.55"
+@@ -3811,6 +4019,16 @@ dependencies = [
+  "serde",
+ ]
+ 
++[[package]]
++name = "phf_codegen"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "41b585a510fb76fdebead6897982ef2a03a21d8e6cbcca904999742a4afc6ffe"
++dependencies = [
++ "phf_generator",
++ "phf_shared 0.14.0",
++]
++
+ [[package]]
+ name = "phf_generator"
+ version = "0.14.0"
+@@ -4062,6 +4280,12 @@ version = "0.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+ 
++[[package]]
++name = "precomputed-hash"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
++
+ [[package]]
+ name = "proc-macro-crate"
+ version = "1.3.1"
+@@ -4254,6 +4478,16 @@ dependencies = [
+  "bitflags 2.13.2",
+ ]
+ 
++[[package]]
++name = "redox_users"
++version = "0.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
++dependencies = [
++ "libredox",
++ "thiserror 2.0.21",
++]
++
+ [[package]]
+ name = "regex"
+ version = "1.13.2"
+@@ -4485,6 +4719,23 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "selectors"
++version = "0.41.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8322aebea94a6cc288ff884e8a49bdbceef60206c400c6c46d22e62fc4fd91a6"
++dependencies = [
++ "bitflags 2.13.2",
++ "cssparser",
++ "derive_more",
++ "log",
++ "new_debug_unreachable",
++ "precomputed-hash",
++ "rustc-hash 2.1.3",
++ "servo_arc",
++ "smallvec",
++]
++
+ [[package]]
+ name = "self_cell"
+ version = "1.3.0"
+@@ -4586,6 +4837,15 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "servo_arc"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b4eceb519ec34d8290aaf6e46f435102f2bfa63f22b05a144fb16ab266d3b198"
++dependencies = [
++ "stable_deref_trait",
++]
++
+ [[package]]
+ name = "sha1"
+ version = "0.10.7"
+@@ -4871,6 +5131,30 @@ dependencies = [
+  "serde",
+ ]
+ 
++[[package]]
++name = "string_cache"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6"
++dependencies = [
++ "new_debug_unreachable",
++ "parking_lot",
++ "phf_shared 0.14.0",
++ "precomputed-hash",
++]
++
++[[package]]
++name = "string_cache_codegen"
++version = "0.11.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "928dcdf75e47626b3617a976ec205d9f057584c371c1f23b782129268d0e6edc"
++dependencies = [
++ "phf_generator",
++ "phf_shared 0.14.0",
++ "proc-macro2",
++ "quote",
++]
++
+ [[package]]
+ name = "stringprep"
+ version = "0.1.5"
+@@ -4972,6 +5256,17 @@ dependencies = [
+  "version-compare",
+ ]
+ 
++[[package]]
++name = "tao-macros"
++version = "0.1.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5f7eeb6d99155545da6150a1795945f16ac9c178deb2a5f2e74d776107bd5849"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "target-lexicon"
+ version = "0.12.16"
+@@ -4985,12 +5280,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+ dependencies = [
+  "fastrand",
+- "getrandom 0.3.4",
++ "getrandom 0.4.3",
+  "once_cell",
+  "rustix 1.1.6",
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "tendril"
++version = "0.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5fed54709c5b3a53d09bb1c113ea4f5ceafd1e772ddcb0030a82e1d56c087b08"
++dependencies = [
++ "new_debug_unreachable",
++]
++
+ [[package]]
+ name = "thiserror"
+ version = "1.0.69"
+@@ -5379,6 +5683,7 @@ dependencies = [
+  "windows-native-keyring-store",
+  "windows-sys 0.61.2",
+  "winresource",
++ "wry",
+ ]
+ 
+ [[package]]
+@@ -5966,6 +6271,18 @@ dependencies = [
+  "wasm-bindgen",
+ ]
+ 
++[[package]]
++name = "web_atoms"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7572660c8890448ba236b7376f27e389c6a7e1c70195622faced601f855c0ada"
++dependencies = [
++ "phf 0.14.0",
++ "phf_codegen",
++ "string_cache",
++ "string_cache_codegen",
++]
++
+ [[package]]
+ name = "webpki-root-certs"
+ version = "1.0.12"
+@@ -5975,6 +6292,40 @@ dependencies = [
+  "rustls-pki-types",
+ ]
+ 
++[[package]]
++name = "webview2-com"
++version = "0.39.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6"
++dependencies = [
++ "webview2-com-macros",
++ "webview2-com-sys",
++ "windows 0.62.2",
++ "windows-core 0.62.2",
++]
++
++[[package]]
++name = "webview2-com-macros"
++version = "0.8.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "67a921c1b6914c367b2b823cd4cde6f96beec77d30a939c8199bb377cf9b9b54"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "webview2-com-sys"
++version = "0.39.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b3a07132775117d6065853d9d1178157b8c90e228de47129d6bce2c7edebedfb"
++dependencies = [
++ "thiserror 2.0.21",
++ "windows 0.62.2",
++ "windows-core 0.62.2",
++]
++
+ [[package]]
+ name = "weezl"
+ version = "0.1.12"
+@@ -6016,8 +6367,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ad661da2ee99f208c30090b585284b2ab5b8bf2358ddf2d2215592808ec62f1a"
+ dependencies = [
+  "arrayvec",
+- "bit-set",
+- "bit-vec",
++ "bit-set 0.10.0",
++ "bit-vec 0.9.1",
+  "bitflags 2.13.2",
+  "bytemuck",
+  "cfg_aliases 0.2.2",
+@@ -6153,7 +6504,7 @@ dependencies = [
+  "windows-core 0.52.0",
+  "windows-implement 0.52.0",
+  "windows-interface 0.52.0",
+- "windows-targets",
++ "windows-targets 0.52.6",
+ ]
+ 
+ [[package]]
+@@ -6183,7 +6534,7 @@ version = "0.52.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "33ab640c8d7e35bf8ba19b884ba838ceb4fba93a4e8c65a9059d08afcfc683d9"
+ dependencies = [
+- "windows-targets",
++ "windows-targets 0.52.6",
+ ]
+ 
+ [[package]]
+@@ -6196,7 +6547,7 @@ dependencies = [
+  "windows-interface 0.58.0",
+  "windows-result 0.2.0",
+  "windows-strings 0.1.0",
+- "windows-targets",
++ "windows-targets 0.52.6",
+ ]
+ 
+ [[package]]
+@@ -6324,7 +6675,7 @@ version = "0.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1d1043d8214f791817bab27572aaa8af63732e11bf84aa21a45a78d6c317ae0e"
+ dependencies = [
+- "windows-targets",
++ "windows-targets 0.52.6",
+ ]
+ 
+ [[package]]
+@@ -6343,7 +6694,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4cd9b125c486025df0eabcb585e62173c6c9eddcec5d117d3b6e8c30e2ee4d10"
+ dependencies = [
+  "windows-result 0.2.0",
+- "windows-targets",
++ "windows-targets 0.52.6",
+ ]
+ 
+ [[package]]
+@@ -6355,13 +6706,22 @@ dependencies = [
+  "windows-link",
+ ]
+ 
++[[package]]
++name = "windows-sys"
++version = "0.45.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "75283be5efb2831d37ea142365f009c02ec203cd29a3ebecbc093d52315b66d0"
++dependencies = [
++ "windows-targets 0.42.2",
++]
++
+ [[package]]
+ name = "windows-sys"
+ version = "0.52.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+ dependencies = [
+- "windows-targets",
++ "windows-targets 0.52.6",
+ ]
+ 
+ [[package]]
+@@ -6370,7 +6730,7 @@ version = "0.59.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
+ dependencies = [
+- "windows-targets",
++ "windows-targets 0.52.6",
+ ]
+ 
+ [[package]]
+@@ -6382,20 +6742,35 @@ dependencies = [
+  "windows-link",
+ ]
+ 
++[[package]]
++name = "windows-targets"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8e5180c00cd44c9b1c88adb3693291f1cd93605ded80c250a75d472756b4d071"
++dependencies = [
++ "windows_aarch64_gnullvm 0.42.2",
++ "windows_aarch64_msvc 0.42.2",
++ "windows_i686_gnu 0.42.2",
++ "windows_i686_msvc 0.42.2",
++ "windows_x86_64_gnu 0.42.2",
++ "windows_x86_64_gnullvm 0.42.2",
++ "windows_x86_64_msvc 0.42.2",
++]
++
+ [[package]]
+ name = "windows-targets"
+ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973"
+ dependencies = [
+- "windows_aarch64_gnullvm",
+- "windows_aarch64_msvc",
+- "windows_i686_gnu",
++ "windows_aarch64_gnullvm 0.52.6",
++ "windows_aarch64_msvc 0.52.6",
++ "windows_i686_gnu 0.52.6",
+  "windows_i686_gnullvm",
+- "windows_i686_msvc",
+- "windows_x86_64_gnu",
+- "windows_x86_64_gnullvm",
+- "windows_x86_64_msvc",
++ "windows_i686_msvc 0.52.6",
++ "windows_x86_64_gnu 0.52.6",
++ "windows_x86_64_gnullvm 0.52.6",
++ "windows_x86_64_msvc 0.52.6",
+ ]
+ 
+ [[package]]
+@@ -6407,18 +6782,45 @@ dependencies = [
+  "windows-link",
+ ]
+ 
++[[package]]
++name = "windows-version"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e4060a1da109b9d0326b7262c8e12c84df67cc0dbc9e33cf49e01ccc2eb63631"
++dependencies = [
++ "windows-link",
++]
++
++[[package]]
++name = "windows_aarch64_gnullvm"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "597a5118570b68bc08d8d59125332c54f1ba9d9adeedeef5b99b02ba2b0698f8"
++
+ [[package]]
+ name = "windows_aarch64_gnullvm"
+ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3"
+ 
++[[package]]
++name = "windows_aarch64_msvc"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e08e8864a60f06ef0d0ff4ba04124db8b0fb3be5776a5cd47641e942e58c4d43"
++
+ [[package]]
+ name = "windows_aarch64_msvc"
+ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469"
+ 
++[[package]]
++name = "windows_i686_gnu"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c61d927d8da41da96a81f029489353e68739737d3beca43145c8afec9a31a84f"
++
+ [[package]]
+ name = "windows_i686_gnu"
+ version = "0.52.6"
+@@ -6431,24 +6833,48 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
+ 
++[[package]]
++name = "windows_i686_msvc"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "44d840b6ec649f480a41c8d80f9c65108b92d89345dd94027bfe06ac444d1060"
++
+ [[package]]
+ name = "windows_i686_msvc"
+ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66"
+ 
++[[package]]
++name = "windows_x86_64_gnu"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8de912b8b8feb55c064867cf047dda097f92d51efad5b491dfb98f6bbb70cb36"
++
+ [[package]]
+ name = "windows_x86_64_gnu"
+ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78"
+ 
++[[package]]
++name = "windows_x86_64_gnullvm"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "26d41b46a36d453748aedef1486d5c7a85db22e56aff34643984ea85514e94a3"
++
+ [[package]]
+ name = "windows_x86_64_gnullvm"
+ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d"
+ 
++[[package]]
++name = "windows_x86_64_msvc"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9aec5da331524158c6d1a4ac0ab1541149c0b9505fde06423b02f5ef0106b9f0"
++
+ [[package]]
+ name = "windows_x86_64_msvc"
+ version = "0.52.6"
+@@ -6573,6 +6999,42 @@ version = "0.6.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+ 
++[[package]]
++name = "wry"
++version = "0.58.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a9fadb3ce0a4ec6f7acddf364af8bbf14f5a1e532e5d5eed3b8141cdd3b3a774"
++dependencies = [
++ "base64 0.23.1",
++ "block2 0.6.2",
++ "cookie",
++ "crossbeam-channel",
++ "dirs",
++ "dom_query",
++ "dpi",
++ "dunce",
++ "http",
++ "jni 0.21.1",
++ "libc",
++ "ndk",
++ "objc2 0.6.5",
++ "objc2-app-kit 0.3.2",
++ "objc2-core-foundation",
++ "objc2-foundation 0.3.2",
++ "objc2-ui-kit 0.3.2",
++ "objc2-web-kit",
++ "percent-encoding",
++ "raw-window-handle",
++ "sha2 0.11.3",
++ "tao-macros",
++ "thiserror 2.0.21",
++ "url",
++ "webview2-com",
++ "windows 0.62.2",
++ "windows-core 0.62.2",
++ "windows-version",
++]
++
+ [[package]]
+ name = "x11"
+ version = "2.21.0"
+diff --git a/Cargo.toml b/Cargo.toml
+index 1dc27f1..7c40fbc 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -6,6 +6,9 @@ edition = "2024"
+ license = "MIT OR Apache-2.0"
+ repository = "https://github.com/Jozef2J/tror"
+ 
++[features]
++trobsidian-webview-spike = ["dep:wry"]
++
+ [dependencies]
+ arboard = { version = "3.6", default-features = false }
+ aes = "0.9"
+@@ -62,6 +65,7 @@ winresource = "0.1"
+ drag = "2.1.1"
+ 
+ [target.'cfg(windows)'.dependencies]
++wry = { version = "=0.58.2", optional = true, default-features = false }
+ windows-native-keyring-store = "1.1.0"
+ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+ windows = { version = "0.52", features = ["implement", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+diff --git a/src/app/frame/mod.rs b/src/app/frame/mod.rs
+index 8cd48d8..7ff88eb 100644
+--- a/src/app/frame/mod.rs
++++ b/src/app/frame/mod.rs
+@@ -22,6 +22,8 @@ impl eframe::App for TrorApp {
+         crate::system::picker::adopt(frame);
+         let started = std::time::Instant::now();
+         let ctx = ui.ctx().clone();
++        #[cfg(all(windows, feature = "trobsidian-webview-spike"))]
++        self.webview_spike.begin_frame();
+         self.apply_look(&ctx);
+         let pal = self.palette();
+         let mut actions = Vec::new();
+@@ -744,6 +746,21 @@ impl eframe::App for TrorApp {
+         self.show_popups(&ctx, &pal);
+ 
+         actions.append(&mut self.queued);
++        #[cfg(all(windows, feature = "trobsidian-webview-spike"))]
++        {
++            let pane = Pane::Plugin(webview_spike::pane_key());
++            let native_action = !actions.is_empty();
++            let obscured = native_action || egui::Popup::is_any_open(&ctx) ||
++                ctx.memory(|m| m.top_modal_layer().is_some()) ||
++                self.goto.is_some() || self.asking.is_some() || self.confirm.is_some() ||
++                self.conflict.is_some() || self.plugin_dialog.is_some() || self.plugin_ask.is_some() ||
++                self.manager.is_some() || self.mcp_window || self.connections.is_some() ||
++                self.rename.is_some() || self.macro_dialog.is_some() ||
++                ctx.input(|i| i.pointer.any_down());
++            self.webview_spike.commit(frame, &ctx,
++                dock::has(&self.dock, pane) && !self.settings.is_detached(pane), obscured);
++            if native_action { ctx.request_repaint(); }
++        }
+         for action in actions {
+             self.run(action, &ctx);
+         }
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index 8088fba..bba2101 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -39,6 +39,8 @@ mod owner;
+ 
+ mod plugins;
+ mod tabs;
++#[cfg(all(windows, feature = "trobsidian-webview-spike"))]
++mod webview_spike;
+ #[cfg(test)]
+ mod uitest;
+ 
+@@ -301,6 +303,8 @@ pub struct TrorApp {
+     mcp_window: bool,
+     agent_feed: Vec<plugins::Activity>,
+     plugin_panels: std::collections::HashMap<u64, plugins::PluginPanel>,
++    #[cfg(all(windows, feature = "trobsidian-webview-spike"))]
++    webview_spike: webview_spike::Surface,
+     find_files: crate::remote::findfiles::FindFiles,
+     find_out: Option<crate::remote::findfiles::Out>,
+     update: Updater,
+@@ -435,6 +439,8 @@ impl TrorApp {
+             mcp_window: false,
+             agent_feed: Vec::new(),
+             plugin_panels: Default::default(),
++            #[cfg(all(windows, feature = "trobsidian-webview-spike"))]
++            webview_spike: webview_spike::Surface::from_env(),
+             find_files: Default::default(),
+             find_out: None,
+             update: Default::default(),
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 07c7f72..00aa495 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -437,6 +437,10 @@ impl TrorApp {
+     }
+ 
+     pub(in crate::app) fn plugin_pane(&mut self, ui: &mut Ui, key: u64, pal: &Palette) {
++        #[cfg(all(windows, feature = "trobsidian-webview-spike"))]
++        if self.plugin_panels.contains_key(&key) && self.webview_spike.reserve(ui, key) {
++            return;
++        }
+         let Some(panel) = self.plugin_panels.get_mut(&key) else {
+             ui.add_space(12.0);
+             ui.label(RichText::new(tr!("Плагин этой панели не загружен")).color(pal.subtext));
+diff --git a/src/app/webview_geometry.rs b/src/app/webview_geometry.rs
+new file mode 100644
+index 0000000..6907fd2
+--- /dev/null
++++ b/src/app/webview_geometry.rs
+@@ -0,0 +1,70 @@
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub struct Bounds { pub x: i32, pub y: i32, pub width: i32, pub height: i32 }
++
++/// Convert a visible pane and its clip rectangle, both in parent-client logical
++/// points, to physical client coordinates. Reject invalid or empty geometry.
++///
++/// This is a geometry probe, not a windowing/composition integration. The host
++/// must supply the actual current scale and hide the child on modal overlap.
++pub fn child_bounds(
++    panel: [f64; 4],
++    clip: [f64; 4],
++    client_px: [i32; 2],
++    scale: f64,
++    visible: bool,
++) -> Option<Bounds> {
++    let sane = |r: [f64; 4]| r.iter().all(|n| n.is_finite()) && r[0] < r[2] && r[1] < r[3];
++    if !visible || !scale.is_finite() || scale <= 0.0 ||
++        client_px.iter().any(|&v| v <= 0) || !sane(panel) || !sane(clip) {
++        return None;
++    }
++    let within = |point: f64, axis: usize| (point * scale).clamp(0.0, f64::from(client_px[axis]));
++    // Round edges inward so the native surface never draws outside the clip,
++    // including gaps smaller than a physical pixel.
++    let x = within(panel[0].max(clip[0]), 0).ceil() as i32;
++    let y = within(panel[1].max(clip[1]), 1).ceil() as i32;
++    let right = within(panel[2].min(clip[2]), 0).floor() as i32;
++    let bottom = within(panel[3].min(clip[3]), 1).floor() as i32;
++    if right <= x || bottom <= y { return None; }
++    Some(Bounds { x, y, width: right - x, height: bottom - y })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    const WIDE: [f64; 4] = [0.0, 0.0, 1000.0, 1000.0];
++
++    #[test]
++    fn clips_inwards_when_scale_is_fractional() {
++        let panel = [10.25, 30.25, 206.75, 120.75];
++        assert_eq!(child_bounds(panel, WIDE, [960, 720], 1.25, true),
++            Some(Bounds { x:13, y:38, width:245, height:112 }));
++        assert_eq!(child_bounds(panel, WIDE, [960, 720], 1.50, true),
++            Some(Bounds { x:16, y:46, width:294, height:135 }));
++    }
++
++    #[test]
++    fn limits_to_visible_dock_clip_and_physical_client() {
++        let panel = [-4.0, -70.0, 500.0, 1000.0];
++        let clip = [-67.0, 10.1, 150.25, 900.0];
++        assert_eq!(child_bounds(panel, clip, [220, 100], 1.50, true),
++            Some(Bounds { x:0, y:16, width:220, height:84 }));
++    }
++
++    #[test]
++    fn hidden_or_subpixel_child_has_no_window_bounds() {
++        assert_eq!(child_bounds(WIDE, WIDE, [960, 720], 1.0, false),None);
++        assert_eq!(child_bounds([3.2, 4.2, 3.7, 4.7], WIDE, [960, 720], 1.0, true),None);
++        assert_eq!(child_bounds([1000.0,0.0,1001.0,1.0], WIDE, [960,720], 1.0, true),None);
++        assert_eq!(child_bounds([-2.0,-2.0,0.0,0.0], WIDE, [960,720], 1.0, true),None);
++    }
++
++    #[test]
++    fn nonfinite_or_invalid_inputs_do_not_place_a_child() {
++        assert_eq!(child_bounds(WIDE,WIDE,[960,720],f64::NAN,true),None);
++        assert_eq!(child_bounds([0.0,0.0,f64::INFINITY,120.0],WIDE,[960,720],1.0,true),None);
++        assert_eq!(child_bounds(WIDE,[30.0,50.0,20.0,80.0],[960,720],1.0,true),None);
++        assert_eq!(child_bounds(WIDE,WIDE,[0,720],1.0,true),None);
++        assert_eq!(child_bounds(WIDE,WIDE,[960,720],0.0,true),None);
++    }
++}
+diff --git a/src/app/webview_spike.rs b/src/app/webview_spike.rs
+new file mode 100644
+index 0000000..6a3c737
+--- /dev/null
++++ b/src/app/webview_spike.rs
+@@ -0,0 +1,163 @@
++#![cfg(all(windows, feature = "trobsidian-webview-spike"))]
++
++use eframe::egui;
++use raw_window_handle::{HasWindowHandle, RawWindowHandle};
++use windows_sys::Win32::{
++    Foundation::RECT,
++    UI::WindowsAndMessaging::GetClientRect,
++};
++use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, dpi::{PhysicalPosition, PhysicalSize}};
++
++#[path = "webview_geometry.rs"]
++mod geometry;
++use geometry::{Bounds, child_bounds};
++
++const PANE_ID: &str = "notes";
++const PAGE: &str = r#"<!doctype html><meta charset="utf-8">
++<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
++<title>Trobsidian WebView spike</title>
++<style>body{color:#ebf9ff;background:#18384b;padding:24px;font:18px system-ui}input,button{font:inherit}</style>
++<h1>Trobsidian WebView spike</h1><p>Local test surface. No files or host bridge.</p>
++<label>Focus probe <input id="focus" autocomplete="off"></label> <button type="button">Tab target</button>"#;
++
++pub(super) fn pane_key() -> u64 { super::dock::plugin_key("trobsidian", PANE_ID) }
++
++pub(super) struct Surface {
++    enabled: bool,
++    failed: bool,
++    slot: Option<(egui::Rect, egui::Rect)>,
++    child: Option<WebView>,
++    parent: Option<isize>,
++    shown: bool,
++    bounds: Option<Bounds>,
++    profile: std::path::PathBuf,
++}
++
++impl Surface {
++    pub fn from_env() -> Self {
++        Self {
++            enabled: std::env::var("TROR_WEBVIEW_SPIKE").as_deref() == Ok("1"),
++            failed: false,
++            slot: None,
++            child: None,
++            parent: None,
++            shown: false,
++            bounds: None,
++            profile: std::env::temp_dir().join(format!("tror-webview-spike-{}", std::process::id())),
++        }
++    }
++
++    pub fn begin_frame(&mut self) { self.slot = None; }
++
++    /// The main-viewport dock pane may reserve a region; actual native
++    /// visibility is decided later, after menus and dialogs have been drawn.
++    pub fn reserve(&mut self, ui: &mut egui::Ui, key: u64) -> bool {
++        if !self.enabled || self.failed || key != pane_key() ||
++            ui.ctx().viewport_id() != egui::ViewportId::ROOT {
++            return false;
++        }
++        let rect = ui.available_rect_before_wrap();
++        self.slot = Some((rect, ui.clip_rect()));
++        ui.allocate_rect(rect, egui::Sense::hover());
++        true
++    }
++
++    pub fn commit(&mut self, frame: &eframe::Frame, ctx: &egui::Context, tab_exists: bool, obscured: bool) {
++        if !self.enabled || self.failed { return; }
++        if !tab_exists {
++            if self.child.take().is_some() { eprintln!("[trob-webview-spike] closed"); }
++            self.bounds = None;
++            self.parent = None;
++            self.shown = false;
++            return;
++        }
++
++        let desired = if obscured { None } else {
++            self.slot.and_then(|(panel, clip)| desired_bounds(frame, ctx, panel, clip))
++        };
++        let Some((parent, bounds)) = desired else {
++            if self.shown {
++                if let Some(view) = &self.child {
++                    if let Err(e) = view.set_visible(false) { self.fail(ctx, e); return; }
++                }
++                self.shown = false;
++                eprintln!("[trob-webview-spike] hidden");
++            }
++            return;
++        };
++
++        if self.parent != Some(parent) {
++            self.child = None;
++            self.bounds = None;
++            self.shown = false;
++            self.parent = Some(parent);
++        }
++
++        if self.child.is_none() {
++            let mut web_context = WebContext::new(Some(self.profile.clone()));
++            let created = WebViewBuilder::new_with_web_context(&mut web_context)
++                .with_bounds(wry_bounds(bounds))
++                .with_visible(false)
++                .with_focused(false)
++                .with_incognito(true)
++                .with_devtools(false)
++                .with_navigation_handler(|url| url == "about:blank")
++                .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
++                .with_html(PAGE)
++                .build_as_child(frame);
++            match created {
++                Ok(view) => {
++                    self.child = Some(view);
++                    self.bounds = Some(bounds);
++                    eprintln!("[trob-webview-spike] created");
++                }
++                Err(e) => { self.fail(ctx, e); return; }
++            }
++        }
++
++        if let Some(view) = &self.child {
++            if self.bounds != Some(bounds) {
++                if let Err(e) = view.set_bounds(wry_bounds(bounds)) { self.fail(ctx, e); return; }
++                self.bounds = Some(bounds);
++                eprintln!("[trob-webview-spike] bounds {bounds:?}");
++            }
++            if !self.shown {
++                if let Err(e) = view.set_visible(true) { self.fail(ctx, e); return; }
++                self.shown = true;
++                eprintln!("[trob-webview-spike] visible {bounds:?}");
++            }
++        }
++        // Opening a native action transiently obscures the pane. If it clears
++        // without another OS event, request one fresh frame to restore it.
++    }
++
++    fn fail(&mut self, ctx: &egui::Context, error: impl std::fmt::Display) {
++        self.child = None;
++        self.shown = false;
++        self.failed = true;
++        eprintln!("[trob-webview-spike] unavailable, falling back to native pane: {error}");
++        ctx.request_repaint();
++    }
++}
++
++fn desired_bounds(
++    frame: &eframe::Frame, ctx: &egui::Context, panel: egui::Rect, clip: egui::Rect,
++) -> Option<(isize, Bounds)> {
++    let RawWindowHandle::Win32(parent) = frame.window_handle().ok()?.as_raw() else { return None };
++    let hwnd = parent.hwnd.get();
++    let mut client = RECT::default();
++    if unsafe { GetClientRect(hwnd as _, &mut client) } == 0 { return None; }
++    let coords = |r: egui::Rect| [r.min.x.into(), r.min.y.into(), r.max.x.into(), r.max.y.into()];
++    let bounds = child_bounds(
++        coords(panel), coords(clip), [client.right - client.left, client.bottom - client.top],
++        ctx.pixels_per_point().into(), true,
++    )?;
++    Some((hwnd, bounds))
++}
++
++fn wry_bounds(b: Bounds) -> Rect {
++    Rect {
++        position: PhysicalPosition::new(b.x, b.y).into(),
++        size: PhysicalSize::new(b.width as u32, b.height as u32).into(),
++    }
++}

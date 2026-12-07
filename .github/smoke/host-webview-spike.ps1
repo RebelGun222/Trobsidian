@@ -1,0 +1,180 @@
+$ErrorActionPreference = 'Stop'
+$root = (Get-Location).Path
+$out = Join-Path $root '.webview-evidence'
+$bin = Join-Path $env:RUNNER_TEMP 'trobsidian-webview'
+$vault = Join-Path $bin 'База с пробелом'
+New-Item -ItemType Directory -Force $out,$bin | Out-Null
+Start-Transcript -Path (Join-Path $out 'run.txt')
+try {
+  $release = 'https://github.com/Jozef2J/tror/releases/download/v0.54.0'
+  $exe = Join-Path $bin 'trorpad.exe'
+  if (![IO.File]::Exists($env:TROB_SPIKE_HOST)) { throw 'Expected an opt-in host prototype reviewed in this workflow' }
+  Copy-Item $env:TROB_SPIKE_HOST $exe
+  $env:TROR_WEBVIEW_SPIKE='1'
+  # Published SHA256SUMS at the pinned upstream tag.
+  $real = (Get-FileHash $exe -Algorithm SHA256).Hash
+  Write-Output "Test host SHA256: $real"
+  # Hosted Windows exposes OpenGL 1.1 only. Use application-local software
+  # rendering in the disposable runner; never replace any system driver.
+  $mesa = Join-Path $bin 'mesa.7z'
+  Invoke-WebRequest 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z' -OutFile $mesa
+  if ((Get-FileHash $mesa -Algorithm SHA256).Hash -ne '64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1') { throw 'Mesa archive SHA256 mismatch' }
+  $mesaDir = Join-Path $bin 'mesa'
+  & 7z x '-y' "-o$mesaDir" $mesa | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'Mesa extraction failed' }
+  $gl = Get-ChildItem $mesaDir -Recurse -Filter 'opengl32.dll' | Where-Object { $_.DirectoryName -match '[\\/](x64|x86_64)$' } | Select-Object -First 1
+  if (!$gl) { throw 'Mesa x64 OpenGL DLL not found' }
+  Get-ChildItem $gl.DirectoryName -Filter '*.dll' | Copy-Item -Destination $bin
+  $env:GALLIUM_DRIVER = 'llvmpipe'
+  $env:LIBGL_ALWAYS_SOFTWARE = '1'
+  Write-Output 'App-local Mesa llvmpipe installed in throwaway Windows runner.'
+  $appdata = [Environment]::GetFolderPath('ApplicationData')
+  $pluginDir = Join-Path $appdata 'tror\data\plugins\trobsidian'
+  $version = (Get-Content (Join-Path $root 'plugin.json') -Raw | ConvertFrom-Json).version
+  $zip = Join-Path $root ".baseline\trobsidian-$version.zip"
+  if (!(Test-Path $zip)) { throw 'Expected package built in this workflow' }
+  New-Item -ItemType Directory -Force $pluginDir | Out-Null
+  Expand-Archive -Path $zip -DestinationPath $pluginDir -Force
+  $manifest = Get-Content (Join-Path $pluginDir 'plugin.json') -Raw | ConvertFrom-Json
+  if ($manifest.id -ne 'trobsidian' -or $manifest.version -ne $version) { throw 'Unexpected plugin baseline' }
+  Write-Output "Plugin package SHA256: $((Get-FileHash $zip).Hash)"
+  node tests/reference/fixture.mjs create $vault | Set-Content (Join-Path $out 'before.json')
+  if ($LASTEXITCODE -ne 0) { throw 'Fixture setup failed' }
+  $note = Join-Path $vault 'План.md'
+  $php = Join-Path $vault 'Index.php'
+  '<?php echo 42;' | Set-Content -Encoding utf8 $php
+  $phpSha = (Get-FileHash $php).Hash
+  if ($manifest.panels.Count -ne 1 -or $manifest.panels[0].id -ne 'notes' -or
+      $manifest.panels[0].dock -ne 'center' -or $manifest.commands.Count -or
+      $manifest.settings.Count -or $manifest.events.Count) { throw 'Unexpected Plugins menu manifest' }
+  Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+  Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Stage0Ui {
+  [StructLayout(LayoutKind.Sequential)] public struct Point {public int x,y;}
+  [StructLayout(LayoutKind.Sequential)] public struct Rect {public int left,top,right,bottom;}
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder buf,int max);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd,IntPtr insert,int x,int y,int w,int h,uint flags);
+  public static string ClassName(IntPtr hwnd){var b=new System.Text.StringBuilder(100);GetClassName(hwnd,b,b.Capacity);return b.ToString();}
+
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd,out Rect r);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hwnd,ref Point p);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint button,UIntPtr extra);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte key,byte scan,uint flag,UIntPtr extra);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+  public static void Keys(byte mod1, byte mod2, byte key) {
+    keybd_event(mod1,0,0,UIntPtr.Zero);keybd_event(mod2,0,0,UIntPtr.Zero);
+    keybd_event(key,0,0,UIntPtr.Zero);keybd_event(key,0,2,UIntPtr.Zero);
+    keybd_event(mod2,0,2,UIntPtr.Zero);keybd_event(mod1,0,2,UIntPtr.Zero);
+  }
+  public static void Click(IntPtr hwnd,int x,int y,int times) {
+    Point p=new Point{x=x,y=y};if(!ClientToScreen(hwnd,ref p))throw new Exception("client origin");
+    SetCursorPos(p.x,p.y);System.Threading.Thread.Sleep(180);
+    for(int i=0;i<times;i++){
+      mouse_event(2,0,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(75);mouse_event(4,0,0,0,UIntPtr.Zero);
+      if(i+1<times)System.Threading.Thread.Sleep(85);
+    }
+  }
+}
+'@
+  [Stage0Ui]::SetProcessDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
+  [Stage0Ui]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
+  $app = Start-Process -FilePath $exe -ArgumentList @("`"$vault`"", "`"$php`"", "`"$note`"") -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
+  try {
+    for ($i=0; $i -lt 35; $i++) {
+      $app.Refresh()
+      if ($app.HasExited) { throw "TrorPad exited with $($app.ExitCode)" }
+      if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }
+      Start-Sleep -Seconds 1
+    }
+    $h = $app.MainWindowHandle
+    if ($h -eq [IntPtr]::Zero) { throw 'No interactive TrorPad window in Windows runner' }
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $dpi = [Stage0Ui]::GetDpiForWindow($h)
+    Write-Output "Window $h, DPI $dpi, screen $screen"
+    function Capture($name) {
+      $r = New-Object Stage0Ui+Rect
+      if (![Stage0Ui]::GetWindowRect($h,[ref]$r)) { throw 'Window not visible' }
+      $left = [Math]::Max($screen.Left,$r.left)
+      $top = [Math]::Max($screen.Top,$r.top)
+      $width = [Math]::Min($screen.Right,$r.right)-$left
+      $height = [Math]::Min($screen.Bottom,$r.bottom)-$top
+      if ($width -lt 300 -or $height -lt 250) { throw 'Window capture too small' }
+      $bmp = [System.Drawing.Bitmap]::new($width,$height)
+      $g = [System.Drawing.Graphics]::FromImage($bmp)
+      try {
+        $g.CopyFromScreen($left,$top,0,0,$bmp.Size)
+        $bmp.Save((Join-Path $out $name),[System.Drawing.Imaging.ImageFormat]::Png)
+      } finally { $g.Dispose(); $bmp.Dispose() }
+    }
+    [Stage0Ui]::SetForegroundWindow($h) | Out-Null
+    Start-Sleep -Seconds 2
+    [Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,960,700,4) | Out-Null
+    Start-Sleep -Seconds 1
+    function Click($x,$y) {
+      $scale = $dpi / 96.0
+      [Stage0Ui]::Click($h,[int]($x*$scale),[int]($y*$scale),1)
+      Start-Sleep -Milliseconds 850
+    }
+    function Different($a,$b) {
+      if ((Get-FileHash (Join-Path $out $a)).Hash -eq (Get-FileHash (Join-Path $out $b)).Hash) {
+        throw "$a and $b are identical; input may not have reached the desktop"
+      }
+    }
+    function Click($x,$y) {
+      $scale = $dpi / 96.0
+      [Stage0Ui]::Click($h,[int]($x*$scale),[int]($y*$scale),1)
+      Start-Sleep -Milliseconds 650
+    }
+    function Count-State($state) {
+      $log = [string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)
+      return [regex]::Matches($log, '\[trob-webview-spike\] '+[regex]::Escape($state)+'\b').Count
+    }
+    function Require-State($state,$count) {
+      for ($i=0; $i -lt 28; $i++) {
+        if ((Count-State $state) -ge $count) { return }
+        Start-Sleep -Milliseconds 350
+      }
+      Capture ('state-failed-'+$state+'.png')
+      throw "Expected WebView transition '$state' number $count."
+    }
+    Capture '01-native.png'
+    Click 359 18
+    Click 379 51
+    Require-State 'created' 1
+    Require-State 'visible' 1
+    Capture '02-visible-with-native-tabs.png'
+    # Native menu occupies the child pane's screen area when open.
+    $hidden = Count-State 'hidden'
+    Click 359 18
+    Require-State 'hidden' ($hidden+1)
+    Capture '03-menu-hides-child.png'
+    $visible = Count-State 'visible'
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Require-State 'visible' ($visible+1)
+    Capture '04-menu-closed.png'
+    $hidden = Count-State 'hidden'
+    Click 318 54
+    Require-State 'hidden' ($hidden+1)
+    $app.Refresh()
+    if ($app.MainWindowTitle -notmatch '^Index\.php') {
+      throw "Expected native PHP to be active, got $($app.MainWindowTitle)"
+    }
+    Capture '05-php-hides-child.png'
+    $visible = Count-State 'visible'
+    Click 359 18
+    Click 379 51
+    Require-State 'visible' ($visible+1)
+    if ((Count-State 'created') -ne 1) { throw 'Switching panes unexpectedly rebuilt the child instance' }
+    Capture '06-returns-to-child.png'
+    node tests/reference/fixture.mjs verify $vault | Set-Content (Join-Path $out 'after.json')
+    if ($LASTEXITCODE -ne 0 -or (Get-FileHash $php).Hash -ne $phpSha) { throw 'Native file changed' }
+    Write-Output 'Native menu and PHP switch hid the local child; switching back reused one instance.'
+  } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }
+} finally { Stop-Transcript }

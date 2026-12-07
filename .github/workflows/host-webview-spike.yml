@@ -1,0 +1,63 @@
+name: TrorPad offline WebView spike
+on:
+  push:
+    branches: [verify/host-webview]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows-layout-spike:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Jozef2J/tror
+          ref: 7e1d1c76e7dc260ae9b06bef247e95cefe7f2695
+          path: host
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: trobsidian-install
+          path: .baseline
+          github-token: ${{ github.token }}
+          run-id: 47903365673
+      - name: Apply spike exclusively to the disposable host checkout
+        shell: bash
+        run: |
+          git config core.autocrlf false
+          git checkout-index -f -- docs/proposals/host-webview-spike.patch
+          git -C host config core.autocrlf false
+          git -C host checkout-index -a -f
+          git -C host apply --check "$GITHUB_WORKSPACE/docs/proposals/host-webview-spike.patch"
+          git -C host apply "$GITHUB_WORKSPACE/docs/proposals/host-webview-spike.patch"
+      - name: Compile host prototype (feature off in regular builds)
+        working-directory: host
+        shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 build --locked --features trobsidian-webview-spike
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native menu and PHP hide the embedded local page
+        shell: pwsh
+        run: |
+          $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
+          pwsh -NoProfile -STA -File ./.github/smoke/host-webview-spike.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-embedded-surface-evidence
+          path: .webview-evidence/
+          include-hidden-files: true
+          if-no-files-found: warn
