@@ -162,10 +162,11 @@ public static class Stage0Ui {
     $panelText = (Get-Content $note -Raw) + [Environment]::NewLine + 'WINQA-IN-PANEL'
     [Stage0Ui]::Click($h,[int](496*$scale),[int](195*$scale),1)
     [System.Windows.Forms.Clipboard]::SetText($panelText)
-    [System.Windows.Forms.SendKeys]::SendWait('^a^v')
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('^v')
     Start-Sleep -Seconds 1
     Capture '05a-source-buffer-dirty.png'
-    [Stage0Ui]::Click($h,[int](836*$scale),[int](610*$scale),1)
+    [Stage0Ui]::Click($h,[int](340*$scale),[int](120*$scale),1)
     Start-Sleep -Seconds 1
     if ((Get-FileHash $note).Hash -ne $before) { throw 'Panel edit must not write the disk before Ctrl+S' }
     [System.Windows.Forms.SendKeys]::SendWait('^s')
@@ -212,7 +213,8 @@ public static class Stage0Ui {
     Start-Sleep -Seconds 1
     Capture '09-scale-control-100.png'
     [Stage0Ui]::Click($h,[int](706*$scale),[int](337*$scale),1)
-    [System.Windows.Forms.SendKeys]::SendWait('^a1.25{ENTER}')
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('1.25{ENTER}')
     Start-Sleep -Seconds 1
     Capture '10-scale-control-125.png'
     [Stage0Ui]::Keys(17,18,77)
@@ -222,7 +224,8 @@ public static class Stage0Ui {
     Start-Sleep -Seconds 1
     Capture '12-reopen-fonts.png'
     [Stage0Ui]::Click($h,[int](880*$scale),[int](422*$scale),1)
-    [System.Windows.Forms.SendKeys]::SendWait('^a1.50{ENTER}')
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('1.50{ENTER}')
     Start-Sleep -Seconds 1
     Capture '13-scale-control-150.png'
     [Stage0Ui]::Keys(17,18,77)
