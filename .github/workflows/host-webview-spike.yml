@@ -32,12 +32,23 @@ jobs:
       - name: Apply spike exclusively to the disposable host checkout
         shell: bash
         run: |
-          git config core.autocrlf false
-          git checkout-index -f -- docs/proposals/host-webview-spike.patch
-          git -C host config core.autocrlf false
-          git -C host checkout-index -a -f
-          git -C host apply --check "$GITHUB_WORKSPACE/docs/proposals/host-webview-spike.patch"
-          git -C host apply "$GITHUB_WORKSPACE/docs/proposals/host-webview-spike.patch"
+          set -euo pipefail
+          # Use exact pinned blob bytes regardless of Windows checkout filters
+          # or EOL configuration. The disposable checkout is not user data.
+          patch="$GITHUB_WORKSPACE/.host-webview-exact.patch"
+          git show HEAD:docs/proposals/host-webview-spike.patch > "$patch"
+          states="$(git apply --numstat "$patch")"
+          while IFS=$'\t' read -r added removed path; do
+            if git -C host cat-file -e "HEAD:$path" 2>/dev/null; then
+              git -C host show "HEAD:$path" > "host/$path"
+              want="$(git -C host rev-parse "HEAD:$path")"
+              actual="$(git -C host hash-object --no-filters "$path")"
+              test "$actual" = "$want"
+            fi
+          done <<< "$states"
+          git -C host -c core.autocrlf=false -c core.eol=lf apply --check "$patch"
+          git -C host -c core.autocrlf=false -c core.eol=lf apply "$patch"
+          rm -- "$patch"
       - name: Compile host prototype (feature off in regular builds)
         working-directory: host
         shell: pwsh
