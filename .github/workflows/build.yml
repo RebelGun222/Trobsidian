@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install WASM compiler
-        run: sudo apt-get update && sudo apt-get install -y clang lld zip
+        run: sudo apt-get update && sudo apt-get install -y zip
       - name: Build
         run: bash build.sh
       - name: Test
@@ -24,7 +24,7 @@ jobs:
         run: |
           version=$(node -p "require('./plugin.json').version")
           mkdir -p dist
-          zip -j "dist/trobsidian-${version}.zip" plugin.json plugin.wasm
+          zip -j "dist/trobsidian-${version}.zip" plugin.json plugin.wasm vendor/md4c/LICENSE.md
       - uses: actions/upload-artifact@v4
         with:
           name: trobsidian-install

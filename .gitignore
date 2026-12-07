@@ -1,2 +1,4 @@
 /plugin.wasm
 /dist/
+/.build/
+/visual-demo.html
