@@ -12,7 +12,7 @@
 static char panel[J], doc[N], html[4*N], md[N], path[4096], root[4096], oldpath[4096], oldroot[4096], registry_root[4096], note_paths[MAX_NOTES][4096], tmp[N], linebuf[N], token[4096], idxbuf[N];
 static unsigned count, mode, shown, api, note_count, revision;
 static uint64_t digest;
-static int has_doc, is_html, has_root;
+static int has_doc, is_html, has_root, doc_too_large;
 static char pending_text[4*N], pending_root[4096], pending_ext[16];
 static int pending_create, pending_open, pending_preview, outline_visible;
 static char open_root[4096], quick_root[4096];
@@ -27,7 +27,7 @@ static unsigned chars(const char*s,size_t n){unsigned x=0;for(size_t i=0;i<n;i++
 static uint64_t hash(const char*s){uint64_t h=UINT64_C(14695981039346656037);for(;*s;s++)h=(h^(unsigned char)*s)*UINT64_C(1099511628211);return h;}
 static int markdown_path(const char*s){const char*d=0;for(;*s;s++){if(*s=='/'||*s=='\\')d=0;else if(*s=='.')d=s;}if(!d)return 0;char ext[16];if(len(d)>=sizeof ext)return 0;cp(ext,sizeof ext,d);for(char*p=ext;*p;p++)if(*p>='A'&&*p<='Z')*p+=32;return eq(ext,".md")||eq(ext,".markdown");}
 static const char* base(const char*s){const char*p=s;for(;*s;s++)if(*s=='/'||*s=='\\')p=s+1;return p;}
-static int load_doc(void){const char*v=call0("info");has_doc=has_root=is_html=0;path[0]=root[0]=doc[0]=0;if(!v)return 0;decode(field(v,"path"),path,sizeof path);decode(field(v,"root"),root,sizeof root);has_root=*root!=0;decode(field(v,"syntax"),token,sizeof token);if(!*path&&!*token)return 0;v=call0("text");if(!decode(v,doc,sizeof doc))return 0;has_doc=1;is_html=!markdown_path(path)&&(ends(path,".html")||ends(path,".htm")||ends(path,".HTML")||(starts(skip(doc),"<!DOCTYPE")||starts(skip(doc),"<!doctype"))||starts(skip(doc),"<html"));count=chars(doc,len(doc));return 1;}
+static int load_doc(void){const char*v=call0("info");has_doc=has_root=is_html=doc_too_large=0;path[0]=root[0]=doc[0]=0;if(!v)return 0;decode(field(v,"path"),path,sizeof path);decode(field(v,"root"),root,sizeof root);has_root=*root!=0;decode(field(v,"syntax"),token,sizeof token);if(!*path&&!*token)return 0;v=call0("text");if(!decode(v,doc,sizeof doc)){doc_too_large=v&&*v=='"';doc[0]=0;return 0;}has_doc=1;is_html=!markdown_path(path)&&(ends(path,".html")||ends(path,".htm")||ends(path,".HTML")||(starts(skip(doc),"<!DOCTYPE")||starts(skip(doc),"<!doctype"))||starts(skip(doc),"<html"));count=chars(doc,len(doc));return 1;}
 #include "workspace_state.h"
 static void status(void){if(api<5)return;B b=req("status");add(&b,"\"text\":");quote(&b,mode==3?"Trobsidian · Чтение":mode==1?"Trobsidian · MD":"Trobsidian · HTML");add(&b,",\"tip\":\"Открыть Trobsidian\"");send(&b);}
 static void storage_key(B*b){quote(b,"vaults");}
@@ -151,6 +151,7 @@ static void notes_panel(void){
     B b=buf(panel,J);startpanel(&b);
     startcol(&b,"row");button(&b,"notes","Чтение",mode==3);button(&b,"write","MD",mode==1);
     button(&b,"vault","Файлы",0);button(&b,"note_menu","Ещё…",0);endcol(&b);
+    if(doc_too_large){gap(&b,12);muted(&b,"Заметка превышает лимит предпросмотра (512 КБ). Откройте её в штатном редакторе.");publish(&b,"notes");return;}
     if(!has_doc){
         gap(&b,12);textnode(&b,"heading","Заметки");muted(&b,"Откройте заметку, чтобы начать.");
         startcol(&b,"row");button(&b,"open_md","Открыть MD…",0);button(&b,"new_note","Новая заметка",0);endcol(&b);
@@ -340,7 +341,8 @@ if((k=getid(id,"source-md:",&pos))||(k=getid(id,"source-html:",&pos))){
 if(eq(id,"apply_hint"))return;
 if(eq(id,"write")||eq(id,"native")){
     cancel_navigation();
-    if(load_doc()&&*path&&has_root&&relative(path)){
+    load_doc();
+    if((has_doc||doc_too_large)&&*path&&has_root&&relative(path)){
         if(!may_reopen_active()){
             notify("Исходник уже открыт. Выберите его вкладку рядом с Trobsidian.");
             return;

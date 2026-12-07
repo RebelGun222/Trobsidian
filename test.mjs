@@ -189,3 +189,21 @@ assert.match(notices.at(-1),/Исходник уже открыт/);
 path='\\\\?\\C:\\Vault\\Plan.md';event('activeChanged');
 command('write');assert.equal(opened,path,'verbatim native tab accepts normal reopen');
 console.log('PASS: nonce is one-shot, stale menu, superseded navigation, and Windows duplicate-tab guard');
+
+
+// Reading data is a cached native tree. Source whitespace and markup remain authoritative.
+root='/vault';
+files['/vault/Model.md']='# Раздел\n\nСтрока один\nстрока два.  \nСтрока три.\n\nОбычная | черта\n';
+open('/vault/Model.md');command('notes');
+assert.ok(get('notes',n=>n.text==='Строка один строка два.\nСтрока три.'));
+assert.ok(get('notes',n=>n.text==='Обычная | черта'));
+assert.ok(!all(panels.notes).some(n=>n.type==='table'));
+const noteNative=JSON.stringify(panels.notes);
+command('md');assert.equal(input('source-md:').value,doc);
+command('notes');assert.equal(JSON.stringify(panels.notes),noteNative);
+files['/vault/Oversize.md']='# Oversize\n\n'+'я'.repeat(262145);
+open('/vault/Oversize.md');command('notes');
+assert.ok(get('notes',n=>n.text?.includes('512 КБ')));
+assert.ok(!all(panels.notes).some(n=>n.type==='heading'));
+command('write');assert.equal(opened,'/vault/Oversize.md');
+console.log('PASS: shared reading projection, hard and soft line breaks, preservation and oversize fallback');

@@ -259,6 +259,7 @@ typedef struct MD_BLOCK_LI_DETAIL {
 /* Detailed info for MD_BLOCK_H. */
 typedef struct MD_BLOCK_H_DETAIL {
     unsigned level;         /* Header level (1 - 6) */
+    MD_OFFSET content_offset; /* Trobsidian: first parsed heading content byte. */
 } MD_BLOCK_H_DETAIL;
 
 /* Detailed info for MD_BLOCK_CODE. */

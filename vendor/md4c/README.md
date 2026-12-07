@@ -8,3 +8,6 @@ HTML renderer avoids WASI standard I/O, restricts links to web URLs and
 fragments, replaces images with their descriptions (no resource requests),
 renders wiki-link labels, and supports simple Obsidian highlights in text
 tokens. Raw Markdown HTML is disabled by the calling code.
+
+Local parser patch: heading callbacks also report the first content byte,
+so reading and source outline use the same CommonMark parse.

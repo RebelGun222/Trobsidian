@@ -4828,6 +4828,8 @@ md_process_leaf_block(MD_CTX* ctx, const MD_BLOCK* block)
     switch(block->type) {
         case MD_BLOCK_H:
             det.header.level = block->data;
+            det.header.content_offset = block->n_lines > 0
+                ? ((const MD_LINE*)(block + 1))[0].beg : 0;
             break;
 
         case MD_BLOCK_CODE:
