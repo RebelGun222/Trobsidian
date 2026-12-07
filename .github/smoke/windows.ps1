@@ -167,11 +167,11 @@ public static class Stage0Ui {
     Start-Sleep -Seconds 1
     Capture '05a-source-buffer-dirty.png'
     # Pasting a long note scrolls the toolbar out of view. Return to the top
-    # while the field still owns the caret, then use the visible Apply button.
+    # while the field still owns the caret, then choose Apply in the scrolled view.
     [System.Windows.Forms.SendKeys]::SendWait('^{HOME}')
     Start-Sleep -Seconds 1
     Capture '05a-apply-visible.png'
-    [Stage0Ui]::Click($h,[int](345*$scale),[int](181*$scale),1)
+    [Stage0Ui]::Click($h,[int](345*$scale),[int](122*$scale),1)
     Start-Sleep -Seconds 1
     if ((Get-FileHash $note).Hash -ne $before) { throw 'Panel edit must not write the disk before Ctrl+S' }
     [System.Windows.Forms.SendKeys]::SendWait('^s')
