@@ -1,10 +1,11 @@
 {
   "id": "trobsidian",
   "name": "Trobsidian",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "wasm": "plugin.wasm",
   "permissions": [
-    "fs"
+    "fs",
+    "console"
   ],
   "events": [
     "saved",
@@ -59,7 +60,19 @@
     },
     {
       "id": "choose_vault",
-      "title": "Trobsidian: выбрать папку заметок…"
+      "title": "Trobsidian: открыть базу знаний…"
+    },
+    {
+      "id": "new_vault",
+      "title": "Trobsidian: создать базу знаний…"
+    },
+    {
+      "id": "scan_vault",
+      "title": "Trobsidian: обновить дерево базы"
+    },
+    {
+      "id": "new_folder",
+      "title": "Trobsidian: новая папка…"
     }
   ],
   "panels": [
