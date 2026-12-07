@@ -1,6 +1,6 @@
 /* Intent state belongs to the plugin, not the host document version. */
 typedef struct {
-    char target[4096], root[4096], origin[4096], superseded[4096];
+    char target[4096], root[4096], origin[4096], superseded[4096], fragment[1024];
 } Navigation;
 typedef struct {
     char id[128], kind[32], root[4096], path[4096];
@@ -10,7 +10,7 @@ typedef struct {
 } Dialog;
 static Navigation nav;
 static Dialog dialog;
-static void cancel_navigation(void){nav.target[0]=nav.superseded[0]=0;}
+static void cancel_navigation(void){nav.target[0]=nav.superseded[0]=nav.fragment[0]=0;}
 static void cancel_dialog(void){dialog.id[0]=0;}
 static B begin_dialog(const char*method,const char*kind,int bound){
     load_doc();
