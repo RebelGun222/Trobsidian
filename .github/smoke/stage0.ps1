@@ -9,10 +9,10 @@ try {
   $release = 'https://github.com/Jozef2J/tror/releases/download/v0.54.0'
   $exe = Join-Path $bin 'trorpad.exe'
   Invoke-WebRequest "$release/trorpad.exe" -OutFile $exe
-  $sums = (Invoke-WebRequest "$release/SHA256SUMS").Content
-  $expected = (($sums -split "[\r\n]+" | Where-Object { $_ -match '\s+\*?trorpad\.exe$' }) -split '\s+')[0]
+  # Published SHA256SUMS at the pinned upstream tag.
+  $expected = '173891f0c08ce9e5ee30f00174bb39e27b21596e1641477279ed7c073d52ef07'
   $real = (Get-FileHash $exe -Algorithm SHA256).Hash
-  if (!$expected -or $real -ne $expected) { throw 'Official Windows executable checksum mismatch' }
+  if (!$expected -or $real -ne $expected) { throw "Official Windows executable checksum mismatch. Expected $expected, got $real" }
   Write-Output "Official TrorPad SHA256: $real"
   $appdata = [Environment]::GetFolderPath('ApplicationData')
   $pluginDir = Join-Path $appdata 'tror\plugins\trobsidian'
