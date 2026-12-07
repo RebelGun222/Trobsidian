@@ -80,3 +80,8 @@ let numCommands=shellCommands.length;command('new_folder');answer('../escape');a
 scanOverride={code:0,stdout:'F\t./missing.md\n',stderr:''};command('scan_vault');assert.ok(items(get('vault',n=>n.type==='tree').items).some(n=>n.label==='Unopened.md'));scanOverride=null;
 root='/new-vault';path=null;doc='';syntax='';command('new_vault');event('folder');assert.equal(prompts.at(-1).value,'Главная.md');answer('Главная.md');assert.ok(files['/new-vault/Главная.md'].startsWith('# База знаний'));
 console.log('PASS: full vault scan, unopened notes, nested/empty folders, tree navigation, folder-specific note creation, folder command, traversal rejection, failed scan safety, create vault');
+
+root='/vault';path='/outside/Foreign.md';doc='# External\n';syntax='Markdown';event('activeChanged');assert.ok(!storage.vaults[root].includes(path),'outside document must not join vault');
+command('vault');assert.ok(items(get('vault',n=>n.type==='tree').items).some(n=>n.label==='empty'),'empty folders survive vault switch');
+command('new_folder');answer('New/Deep/Leaf');tree=get('vault',n=>n.type==='tree');assert.ok(items(tree.items).some(n=>n.label==='Leaf'),'all intermediate folders are shown');
+console.log('PASS: external files excluded, empty directory cache, new folder ancestors');
