@@ -1043,10 +1043,10 @@ index 0000000..6907fd2
 +}
 diff --git a/src/app/webview_spike.rs b/src/app/webview_spike.rs
 new file mode 100644
-index 0000000..6a3c737
+index 0000000..9b484ff
 --- /dev/null
 +++ b/src/app/webview_spike.rs
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,181 @@
 +#![cfg(all(windows, feature = "trobsidian-webview-spike"))]
 +
 +use eframe::egui;
@@ -1150,7 +1150,19 @@ index 0000000..6a3c737
 +                .with_focused(false)
 +                .with_incognito(true)
 +                .with_devtools(false)
-+                .with_navigation_handler(|url| url == "about:blank")
++                .with_navigation_handler(|url| {
++                    let allowed = url == "about:blank";
++                    let kind = if url.starts_with("data:") { "data" } else if allowed { "about:blank" } else { "other" };
++                    eprintln!("[trob-webview-spike] navigation {kind}, allow={allowed}");
++                    allowed
++                })
++                .with_on_page_load_handler(|event, _| {
++                    let phase = match event {
++                        wry::PageLoadEvent::Started => "started",
++                        wry::PageLoadEvent::Finished => "finished",
++                    };
++                    eprintln!("[trob-webview-spike] page {phase}");
++                })
 +                .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
 +                .with_html(PAGE)
 +                .build_as_child(frame);
@@ -1174,6 +1186,12 @@ index 0000000..6a3c737
 +                if let Err(e) = view.set_visible(true) { self.fail(ctx, e); return; }
 +                self.shown = true;
 +                eprintln!("[trob-webview-spike] visible {bounds:?}");
++                if let Err(e) = view.evaluate_script_with_callback(
++                    "document.title === 'Trobsidian WebView spike' && document.querySelector('#focus') !== null",
++                    |result| eprintln!("[trob-webview-spike] has-static-page {}", result == "true"),
++                ) {
++                    eprintln!("[trob-webview-spike] page check unavailable: {e}");
++                }
 +            }
 +        }
 +        // Opening a native action transiently obscures the pane. If it clears

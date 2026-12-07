@@ -158,6 +158,26 @@ public static class Stage0Ui {
       Capture ('state-failed-'+$state+'.png')
       throw "Expected WebView transition '$state' number $count."
     }
+    function Require-PaintedSurface($name) {
+      $target = Join-Path $out $name
+      for ($attempt=0; $attempt -lt 20; $attempt++) {
+        Capture $name
+        $bmp = [System.Drawing.Bitmap]::new($target)
+        try {
+          $hits = 0
+          foreach ($x in @(0.55,0.65,0.75)) {
+            foreach ($y in @(0.45,0.58,0.71)) {
+              $c = $bmp.GetPixel([int]($x*$bmp.Width),[int]($y*$bmp.Height))
+              if ([Math]::Abs($c.R-24) -le 8 -and [Math]::Abs($c.G-56) -le 8 -and
+                  [Math]::Abs($c.B-75) -le 8) { $hits++ }
+            }
+          }
+        } finally { $bmp.Dispose() }
+        if ($hits -ge 5) { return }
+        Start-Sleep -Milliseconds 400
+      }
+      throw "WebView child was created but the static test page was not visible in $name"
+    }
     Capture '01-native.png'
     Click 359 18
     Capture '01a-plugins-menu.png'
@@ -165,7 +185,7 @@ public static class Stage0Ui {
     Capture '01b-after-menu-selection.png'
     Require-State 'created' 1
     Require-State 'visible' 1
-    Capture '02-visible-with-native-tabs.png'
+    Require-PaintedSurface '02-visible-with-native-tabs.png'
     # Native menu occupies the child pane's screen area when open.
     $hidden = Count-State 'hidden'
     Click 359 18
@@ -188,7 +208,7 @@ public static class Stage0Ui {
     Click 379 51
     Require-State 'visible' ($visible+1)
     if ((Count-State 'created') -ne 1) { throw 'Switching panes unexpectedly rebuilt the child instance' }
-    Capture '06-returns-to-child.png'
+    Require-PaintedSurface '06-returns-to-child.png'
     node tests/reference/fixture.mjs verify $vault | Set-Content (Join-Path $out 'after.json')
     if ($LASTEXITCODE -ne 0 -or (Get-FileHash $php).Hash -ne $phpSha) { throw 'Native file changed' }
     Write-Output 'Native menu and PHP switch hid the local child; switching back reused one instance.'
