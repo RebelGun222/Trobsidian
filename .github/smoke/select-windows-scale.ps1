@@ -23,6 +23,59 @@ public static class DpiProbe {
     private static extern IntPtr CreateWindowEx(int ex, string cls, string name, uint style, int x, int y, int w, int h,
                                                 IntPtr parent, IntPtr menu, IntPtr module, IntPtr param);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hwnd);
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+    private struct DeviceMode {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string device;
+        public ushort version, driver, size, extra;
+        public uint fields;
+        public int positionX, positionY;
+        public uint orientation, fixedOutput;
+        public short color, duplex, yResolution, ttOption, collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string form;
+        public ushort logPixels;
+        public uint bitsPerPel, width, height, flags, frequency;
+        public uint icmMethod, icmIntent, mediaType, ditherType, reserved1, reserved2, panningWidth, panningHeight;
+    }
+    [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+    private static extern bool EnumDisplaySettings(string name, int number, ref DeviceMode mode);
+    [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+    private static extern int ChangeDisplaySettings(ref DeviceMode mode, uint flags);
+    private static DeviceMode Mode() {
+        var mode = new DeviceMode();
+        mode.size = (ushort)Marshal.SizeOf(typeof(DeviceMode));
+        if (mode.size != 220) throw new InvalidOperationException("Unexpected DEVMODEW layout: " + mode.size);
+        return mode;
+    }
+    public static string EnsureDesktopSize(uint minimumWidth, uint minimumHeight) {
+        DeviceMode current = Mode();
+        if (!EnumDisplaySettings(null, -1, ref current))
+            throw new InvalidOperationException("Cannot query the primary display mode");
+        if (current.width >= minimumWidth && current.height >= minimumHeight)
+            return "Kept " + current.width + "x" + current.height;
+        var valid = new System.Collections.Generic.List<DeviceMode>();
+        var available = new System.Collections.Generic.HashSet<string>();
+        for (int i = 0; i < 2048; i++) {
+            DeviceMode candidate = Mode();
+            if (!EnumDisplaySettings(null, i, ref candidate)) break;
+            available.Add(candidate.width + "x" + candidate.height);
+            if (candidate.width < minimumWidth || candidate.height < minimumHeight || candidate.bitsPerPel < 32)
+                continue;
+            // Do not store settings in the registry. Test only width/height first.
+            candidate.fields = 0x00180000;
+            if (ChangeDisplaySettings(ref candidate, 2) == 0) valid.Add(candidate);
+        }
+        valid.Sort((a,b) => ((ulong)a.width * a.height).CompareTo((ulong)b.width * b.height));
+        foreach (var value in valid) {
+            var candidate = value;
+            if (ChangeDisplaySettings(ref candidate, 0) != 0) continue;
+            var actual = Mode();
+            if (EnumDisplaySettings(null, -1, ref actual) &&
+                actual.width >= minimumWidth && actual.height >= minimumHeight)
+                return "Changed " + current.width + "x" + current.height + " -> " + actual.width + "x" + actual.height;
+        }
+        throw new InvalidOperationException("BLOCKED: no applicable display mode >= " + minimumWidth + "x" +
+            minimumHeight + "; reported modes: " + string.Join(", ", available));
+    }
     public static UInt32 FreshWindowDpi() {
         IntPtr hwnd = CreateWindowEx(0, "STATIC", "", 0x80000000u, 24, 24, 40, 40,
                                     IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
@@ -33,6 +86,9 @@ public static class DpiProbe {
 }
 '@
     [DpiProbe]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
+    $minWidth = [uint32][Math]::Ceiling(800 * $Scale / 100)
+    $minHeight = [uint32][Math]::Ceiling(600 * $Scale / 100)
+    Write-Output ([DpiProbe]::EnsureDesktopSize($minWidth,$minHeight))
     $baseline = [DpiProbe]::FreshWindowDpi()
     $expectedDpi = [int](96 * $Scale / 100)
     Write-Output "DPI before Settings: $baseline; expected: $expectedDpi"

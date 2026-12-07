@@ -143,7 +143,26 @@ public static class Stage0Ui {
     Start-Sleep -Milliseconds 700
     Click 360 227
     Capture '05-reading.png'
-    Click 318 54
+    # Tab x-positions change with DPI. Explicitly open the existing PHP
+    # fixture via the native dialog, and require the expected document title.
+    [System.Windows.Forms.SendKeys]::SendWait('^o')
+    $dialog = [IntPtr]::Zero
+    for ($i=0; $i -lt 16; $i++) {
+      Start-Sleep -Milliseconds 250
+      $dialog = [Stage0Ui]::GetForegroundWindow()
+      if ([Stage0Ui]::ClassName($dialog) -eq '#32770') { break }
+    }
+    if ([Stage0Ui]::ClassName($dialog) -ne '#32770') { throw 'Native file dialog did not open' }
+    [System.Windows.Forms.Clipboard]::SetText($php)
+    [System.Windows.Forms.SendKeys]::SendWait('^v{ENTER}')
+    for ($i=0; $i -lt 16; $i++) {
+      Start-Sleep -Milliseconds 250
+      $app.Refresh()
+      if ($app.MainWindowTitle -match '^Index\.php') { break }
+    }
+    if ($app.MainWindowTitle -notmatch '^Index\.php') {
+      throw "Expected the native PHP buffer; current window title: $($app.MainWindowTitle)"
+    }
     Capture '06-php.png'
     Click 359 18
     Click 379 51
