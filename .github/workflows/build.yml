@@ -1,0 +1,32 @@
+name: Build Trobsidian
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install WASM compiler
+        run: sudo apt-get update && sudo apt-get install -y clang lld zip
+      - name: Build
+        run: bash build.sh
+      - name: Test
+        run: node test.mjs
+      - name: Package
+        run: |
+          version=$(node -p "require('./plugin.json').version")
+          mkdir -p dist
+          zip -j "dist/trobsidian-${version}.zip" plugin.json plugin.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trobsidian-install
+          path: dist/*.zip
+          if-no-files-found: error

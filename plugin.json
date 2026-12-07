@@ -1,0 +1,60 @@
+{
+  "id": "trobsidian",
+  "name": "Trobsidian",
+  "version": "0.2.0",
+  "wasm": "plugin.wasm",
+  "permissions": [
+    "fs"
+  ],
+  "events": [
+    "saved",
+    "opened",
+    "changed",
+    "activeChanged",
+    "folder",
+    "status"
+  ],
+  "commands": [
+    {
+      "id": "notes",
+      "title": "Trobsidian: визуальная заметка",
+      "key": "Ctrl+Alt+M"
+    },
+    {
+      "id": "vault",
+      "title": "Trobsidian: хранилище и оглавление"
+    },
+    {
+      "id": "md",
+      "title": "Trobsidian: исходник Markdown"
+    },
+    {
+      "id": "html",
+      "title": "Trobsidian: исходник HTML"
+    },
+    {
+      "id": "export_md",
+      "title": "Trobsidian: сохранить как .md"
+    },
+    {
+      "id": "export_html",
+      "title": "Trobsidian: сохранить как .html"
+    },
+    {
+      "id": "new_note",
+      "title": "Trobsidian: создать файл .md"
+    }
+  ],
+  "panels": [
+    {
+      "id": "notes",
+      "title": "Trobsidian — заметка",
+      "dock": "center"
+    },
+    {
+      "id": "vault",
+      "title": "Trobsidian — хранилище",
+      "dock": "left"
+    }
+  ]
+}
