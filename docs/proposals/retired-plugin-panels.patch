@@ -1,0 +1,297 @@
+diff --git a/sdk/README.md b/sdk/README.md
+index 9113005..296f4f2 100644
+--- a/sdk/README.md
++++ b/sdk/README.md
+@@ -82,6 +82,7 @@ Put `plugin.json` and the built file (renamed to `plugin.wasm`) into a zip and i
+ | `events` | Events the plugin subscribes to: `saved`, `opened`, `changed` (0.4 s after the last edit, once per version), `activeChanged`. |
+ | `commands` | Menu items under **Plugins**. `key` is an optional shortcut. |
+ | `panels` | Dockable panels. `dock`: `left` (default), `bottom` or `center`. |
++| `retired_panels` | Optional former panel IDs of this plugin to remove from restored layouts. Live IDs remain intact. Added by this host migration patch; older hosts ignore it. |
+ | `settings` | Typed settings (`text`, `bool`, `number`, `choice`, `secret`) edited in **Settings…** of the plugin; read with `host::setting`. A `secret` (token, API key) is kept in the OS credential store and never given to the plugin: `host::setting` returns only `true`/`false`, and TrorPad puts the value in place of `{secret:key}` in the URL, headers or body of `host::http`. |
+ 
+ ## Permissions
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 07c7f72..3a48520 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -383,6 +383,13 @@ impl TrorApp {
+                 );
+             }
+         }
++        let retired = dock::retired_plugin_keys(
++            panels.keys().copied(),
++            self.plugins.workers().filter(|(_, worker)| worker.broken().is_none())
++                .flat_map(|(_, worker)| worker.retired_panels().iter().take(64)
++                    .map(move |panel| (worker.id(), panel.as_str()))),
++        );
++        dock::retire_plugin_layout(&mut self.dock, &mut self.settings, &mut self.sizes, &retired);
+         dock::set_plugin_panes(titles);
+         self.plugin_panels = panels;
+         self.plugin_dialog = None;
+diff --git a/src/app/uitest.rs b/src/app/uitest.rs
+index 508b96b..99f1a14 100644
+--- a/src/app/uitest.rs
++++ b/src/app/uitest.rs
+@@ -573,3 +573,57 @@ fn ui_update_notes_fit_in_the_card() {
+     harness.get_by_label("TrorPad 0.33.0");
+     harness.get_by_label("Исправлено отображение.");
+ }
++
++#[test]
++#[ignore]
++fn ui_plugin_panel_upgrade_keeps_native_and_other_panels() {
++    // The test uses its own directory, not the user's installed plugins.
++    let home = sandbox("plugin-panel-upgrade");
++    let plugins = home.join("fixture-plugins");
++    let dir = plugins.join("trobsidian");
++    let other_dir = plugins.join("another-plugin");
++    std::fs::create_dir_all(&dir).unwrap();
++    std::fs::create_dir_all(&other_dir).unwrap();
++    let wasm = wat::parse_str(r#"(module
++        (memory (export "memory") 1)
++        (func (export "trorpad_alloc") (param i32) (result i32) i32.const 16)
++        (func (export "trorpad_free") (param i32 i32))
++        (func (export "trorpad_handle") (param i32 i32) (result i64) i64.const 0))"#).unwrap();
++    for plugin in [&dir, &other_dir] {
++        std::fs::write(plugin.join("plugin.wasm"), &wasm).unwrap();
++    }
++    let old = r#"{"id":"trobsidian","name":"Trobsidian","panels":[
++        {"id":"vault","title":"Old vault","dock":"left"},
++        {"id":"notes","title":"Trobsidian","dock":"center"}]}"#;
++    let new = r#"{"id":"trobsidian","name":"Trobsidian","panels":[
++        {"id":"notes","title":"Trobsidian","dock":"center"}],"retired_panels":["vault"]}"#;
++    let other = r#"{"id":"another-plugin","name":"Other","panels":[
++        {"id":"vault","title":"Other vault","dock":"left"}]}"#;
++    std::fs::write(dir.join("plugin.json"), old).unwrap();
++    std::fs::write(other_dir.join("plugin.json"), other).unwrap();
++    let file = home.join("index.php");
++    std::fs::write(&file, "<?php echo 42;").unwrap();
++    let mut harness = app();
++    let state = harness.state_mut();
++    state.plugins = crate::plugins::Plugins::new(Some(plugins), Vec::new());
++    state.open_path(&file, 0.0);
++    state.sync_plugin_panels();
++    let retired = Pane::Plugin(dock::plugin_key("trobsidian", "vault"));
++    let live = Pane::Plugin(dock::plugin_key("trobsidian", "notes"));
++    let neighbour = Pane::Plugin(dock::plugin_key("another-plugin", "vault"));
++    for pane in [retired, live, neighbour] {
++        dock::show(&mut state.dock, pane, &state.settings.floats);
++        assert!(dock::has(&state.dock, pane));
++    }
++    let doc = state.docs.iter().find(|doc| doc.path.as_ref() == Some(&file)).expect("native doc").id;
++    let native = Pane::Doc(doc);
++    dock::show(&mut state.dock, native, &state.settings.floats);
++    std::fs::write(dir.join("plugin.json"), new).unwrap();
++    state.plugins.reload();
++    state.sync_plugin_panels();
++    assert!(!dock::has(&state.dock, retired));
++    for pane in [live, neighbour, native] {
++        assert!(dock::has(&state.dock, pane));
++    }
++    assert_eq!(std::fs::read_to_string(file).unwrap(), "<?php echo 42;");
++}
+diff --git a/src/dock.rs b/src/dock.rs
+index 07c1e7f..94305f4 100644
+--- a/src/dock.rs
++++ b/src/dock.rs
+@@ -42,10 +42,36 @@ fn plugin_pane(key: u64) -> Option<(String, String)> {
+         .map(|p| (p.1.clone(), p.2.clone()))
+ }
+ 
+-pub fn plugin_key(plugin: &str, panel: &str) -> u64 {
+-    format!("{plugin}/{panel}")
+-        .bytes()
+-        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
++#[path = "plugin_panel_migration.rs"]
++mod plugin_panel_migration;
++pub use plugin_panel_migration::{panel_key as plugin_key, retired_keys as retired_plugin_keys};
++
++pub fn retire_plugin_layout(
++    dock: &mut DockState<Pane>,
++    settings: &mut crate::prefs::Settings,
++    sizes: &mut Sizes,
++    retired: &std::collections::BTreeSet<u64>,
++) {
++    if retired.is_empty() {
++        return;
++    }
++    let keep = |pane: &Pane| !matches!(pane, Pane::Plugin(key) if retired.contains(key));
++    for key in retired {
++        let pane = Pane::Plugin(*key);
++        while has(dock, pane) {
++            hide(dock, pane);
++        }
++    }
++    settings.keep_detached(keep);
++    settings.floats.retain(|(pane, _)| keep(pane));
++    settings.panel_sizes.retain(|(pane, _, _)| keep(pane));
++    sizes.known.retain(|(pane, _, _)| keep(pane));
++    sizes.seen.retain(|_, (_, panes)| panes.iter().all(keep));
++    let mut stored = homes();
++    stored.retain(|(pane, home)| keep(pane) && keep(&home.anchor));
++    set_homes(stored);
++    settings.remember_homes();
++    KNOWN.with_borrow_mut(|known| known.retain(|(pane, _, _)| keep(pane)));
+ }
+ 
+ #[derive(PartialEq)]
+@@ -855,6 +881,35 @@ mod tests {
+         dock.main_surface()[path.node].rect().unwrap().width()
+     }
+ 
++    #[test]
++    fn retired_plugin_layout_keeps_docs_and_other_plugin_panes() {
++        let old = Pane::Plugin(plugin_key("trobsidian", "vault"));
++        let live = Pane::Plugin(plugin_key("trobsidian", "notes"));
++        let other = Pane::Plugin(plugin_key("other", "vault"));
++        let native = Pane::Doc(44);
++        let mut dock = DockState::new(vec![Pane::Project, old, native, live, other]);
++        let mut settings = crate::prefs::Settings::default();
++        settings.detached = vec![old, other];
++        settings.floats = vec![(old, [100.0; 4]), (other, [200.0; 4])];
++        settings.panel_sizes = vec![(old, true, 110.0), (other, true, 120.0)];
++        let mut sizes = Sizes { known: settings.panel_sizes.clone(), ..Default::default() };
++        let home = Home { anchor: native, how: 0, depth: 0, share: 0.3 };
++        set_homes(vec![(old, home), (other, home)]);
++        let retired = retired_plugin_keys([plugin_key("trobsidian", "notes")], [("trobsidian", "vault")]);
++
++        retire_plugin_layout(&mut dock, &mut settings, &mut sizes, &retired);
++        retire_plugin_layout(&mut dock, &mut settings, &mut sizes, &retired);
++        assert!(!has(&dock, old));
++        for pane in [Pane::Project, native, live, other] {
++            assert!(has(&dock, pane), "unrelated pane {pane:?} was removed");
++        }
++        assert_eq!(settings.detached, vec![other]);
++        assert_eq!(settings.floats, vec![(other, [200.0; 4])]);
++        assert_eq!(settings.homes, vec![(other, home)]);
++        assert_eq!(sizes.known, vec![(other, true, 120.0)]);
++        set_homes(Vec::new());
++    }
++
+     #[test]
+     fn side_panels_keep_their_width() {
+         let mut dock = new();
+diff --git a/src/plugin_panel_migration.rs b/src/plugin_panel_migration.rs
+new file mode 100644
+index 0000000..7fb0e4c
+--- /dev/null
++++ b/src/plugin_panel_migration.rs
+@@ -0,0 +1,65 @@
++/// Stable key used to persist a plugin pane in the dock layout.
++pub fn panel_key(plugin: &str, panel: &str) -> u64 {
++    format!("{plugin}/{panel}").bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
++        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
++    })
++}
++
++pub fn retired_keys<'a>(
++    live: impl IntoIterator<Item = u64>,
++    declared: impl IntoIterator<Item = (&'a str, &'a str)>,
++) -> std::collections::BTreeSet<u64> {
++    fn valid_segment(s: &str) -> bool {
++        !s.is_empty()
++            && s.len() <= 64
++            && s.bytes()
++                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
++    }
++
++    let live: std::collections::BTreeSet<_> = live.into_iter().collect();
++    declared.into_iter()
++        .filter(|(plugin, panel)| valid_segment(plugin) && valid_segment(panel))
++        .map(|(plugin, panel)| panel_key(plugin, panel))
++        .filter(|key| !live.contains(key))
++        .collect()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::collections::BTreeSet;
++
++    #[test]
++    fn key_is_compatible_with_dock_state_saved_by_stock_trorpad() {
++        assert_eq!(panel_key("trobsidian", "vault"), 8_208_775_313_933_308_733);
++    }
++
++    #[test]
++    fn removes_only_retired_panel_under_its_owner() {
++        let own_old = panel_key("trobsidian", "vault");
++        let own_live = panel_key("trobsidian", "notes");
++        let other_live = panel_key("other", "vault");
++        assert_eq!(
++            retired_keys([own_live, other_live], [("trobsidian", "vault"), ("trobsidian", "vault")]),
++            BTreeSet::from([own_old])
++        );
++    }
++
++    #[test]
++    fn currently_declared_and_ambiguous_names_are_never_retired() {
++        let live = panel_key("trobsidian", "notes");
++        assert!(retired_keys(
++            [live],
++            [("trobsidian", "notes"), ("trobsidian", "vault/notes"), ("trobsidian/vault", "notes"),
++             ("", "vault"), ("trobsidian", ""), ("trobsidian", "vault\n")]
++        ).is_empty());
++    }
++
++    #[test]
++    fn retired_and_live_can_share_the_same_id_in_different_plugins() {
++        assert_eq!(
++            retired_keys([panel_key("other", "vault")], [("trobsidian", "vault")]),
++            BTreeSet::from([panel_key("trobsidian", "vault")])
++        );
++    }
++}
+diff --git a/src/plugins/wasm.rs b/src/plugins/wasm.rs
+index b1929f5..a1b3308 100644
+--- a/src/plugins/wasm.rs
++++ b/src/plugins/wasm.rs
+@@ -70,6 +70,9 @@ pub struct Manifest {
+     pub commands: Vec<CommandDef>,
+     #[serde(default)]
+     pub panels: Vec<PanelDef>,
++    /// Former pane IDs belonging to this plugin; ignored by older hosts.
++    #[serde(default)]
++    pub retired_panels: Vec<String>,
+     #[serde(default)]
+     pub settings: Vec<SettingDef>,
+     #[serde(default)]
+@@ -1316,6 +1319,10 @@ impl Worker {
+         &self.manifest.panels
+     }
+ 
++    pub(crate) fn retired_panels(&self) -> &[String] {
++        &self.manifest.retired_panels
++    }
++
+     pub fn setting_defs(&self) -> &[SettingDef] {
+         &self.manifest.settings
+     }
+@@ -1505,6 +1512,7 @@ mod tests {
+             events: vec!["saved".into()],
+             commands: Vec::new(),
+             panels: Vec::new(),
++            retired_panels: Vec::new(),
+             settings: Vec::new(),
+             domains: Vec::new(),
+             en: Default::default(),
+@@ -1519,6 +1527,19 @@ mod tests {
+         loaded
+     }
+ 
++    #[test]
++    fn retired_plugin_layout_manifest_field_is_optional() {
++        let old: Manifest = serde_json::from_value(json!({"id":"trobsidian","name":"Trobsidian"})).unwrap();
++        assert!(old.retired_panels.is_empty());
++        let next: Manifest = serde_json::from_value(json!({
++            "id":"trobsidian","name":"Trobsidian",
++            "panels":[{"id":"notes","title":"Trobsidian","dock":"center"}],
++            "retired_panels":["vault"]
++        })).unwrap();
++        assert_eq!(next.retired_panels, ["vault"]);
++        assert_eq!(next.panels.len(), 1);
++    }
++
+     fn test_host(snap: Snapshot, dir: PathBuf) -> Host {
+         let mut manifest = plugin().manifest;
+         manifest.panels = serde_json::from_value(json!([{"id":"main","title":"Главная"}])).unwrap();

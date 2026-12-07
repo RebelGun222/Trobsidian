@@ -69,6 +69,8 @@ test('the manifest yields only one direct Plugins menu item and one center pane'
   assert.equal((manifest.settings ?? []).length, 0);
   assert.equal((manifest.events ?? []).length, 0);
   assert.deepEqual(manifest.permissions, ['fs']);
+  assert.deepEqual(manifest.retired_panels, ['vault']);
+  assert.ok(!manifest.panels.some(panel => manifest.retired_panels.includes(panel.id)));
 });
 
 test('the worker stays dormant, then reads into its own pane without altering native documents', async () => {

@@ -89,3 +89,38 @@ jobs:
           path: .workspace-evidence/
           include-hidden-files: true
           if-no-files-found: warn
+
+  windows-host-migration:
+    if: github.ref == 'refs/heads/integration/isolated-workspace'
+    needs: reference
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Jozef2J/tror
+          ref: 7e1d1c76e7dc260ae9b06bef247e95cefe7f2695
+          path: host
+          persist-credentials: false
+      - name: Apply proposed compatibility patch (test checkout only)
+        shell: bash
+        run: |
+          git config core.autocrlf false
+          git checkout-index -f -- docs/proposals/retired-plugin-panels.patch
+          git -C host config core.autocrlf false
+          git -C host checkout-index -a -f
+          git -C host apply --check "$GITHUB_WORKSPACE/docs/proposals/retired-plugin-panels.patch"
+          git -C host apply "$GITHUB_WORKSPACE/docs/proposals/retired-plugin-panels.patch"
+      - name: Run host regression tests and layout reload test
+        working-directory: host
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked retired
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked ui_plugin_panel_upgrade -- --ignored --test-threads=1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
