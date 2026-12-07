@@ -224,8 +224,9 @@ static void vault_panel(void){
     publish(&b,"vault");
 }
 static void update(int force){load_doc();load_registry();remember();uint64_t h=hash(doc);int changed=h!=digest||!eq(path,oldpath)||!eq(root,oldroot);if(changed){revision++;digest=h;cp(oldpath,sizeof oldpath,path);cp(oldroot,sizeof oldroot,root);}if(force||changed){if(shown&1)notes_panel();if(shown&2)vault_panel();status();}}
+static void graph_feed(int saved);
 static void refresh(void){update(1);}
-static void show(const char*id){call1("show_panel","id",id);shown|=eq(id,"notes")?1:2;refresh();}
+static void show(const char*id){call1("show_panel","id",id);shown|=eq(id,"notes")?1:2;refresh();graph_feed(0);}
 static void select_at(unsigned pos){B b=req("select");add(&b,"\"anchor\":");number(&b,pos);add(&b,",\"head\":");number(&b,pos);send(&b);}
 static int replace_at(unsigned start,unsigned end,const char*value){B b=req("replace");add(&b,"\"start\":");number(&b,start);add(&b,",\"end\":");number(&b,end);add(&b,",\"text\":");quote(&b,value);if(!send(&b)){notify("Не удалось изменить документ");return 0;}return 1;}
 static int open_path(const char*s);
@@ -442,7 +443,7 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
     if(!eq(method,"event")||!decode(field(params,"name"),name,sizeof name))return 0;
     if(eq(name,"panel_open")){
         if(decode(field(params,"panel"),id,sizeof id)){
-            shown|=eq(id,"notes")?1:2;refresh();
+            shown|=eq(id,"notes")?1:2;refresh();graph_feed(0);
         }
     }else if(eq(name,"answer")){
         char kind[32];
@@ -462,7 +463,7 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
     }else if(eq(name,"folder")){
         cancel_dialog();cancel_navigation();load_doc();graph_scope();vault_context=0;update(1);
     }else if(eq(name,"opened")||eq(name,"changed")||eq(name,"saved")||eq(name,"activeChanged")){
-        if(!eq(name,"changed")){load_doc();load_registry();remember();graph_feed(eq(name,"saved")||eq(name,"opened"));}
+        if(shown&&!eq(name,"changed")){load_doc();load_registry();remember();graph_feed(eq(name,"saved")||eq(name,"opened"));}
         if((eq(name,"opened")||eq(name,"activeChanged"))&&finish_reading_navigation(name))return 0;
         if(eq(name,"opened")&&shown&&load_doc()&&markdown_path(path)){mode=3;update(1);}
         else if(shown)update(0);
