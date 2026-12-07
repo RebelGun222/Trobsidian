@@ -30,3 +30,8 @@ jobs:
           name: trobsidian-install
           path: dist/*.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trobsidian-visual-demo
+          path: visual-demo.html
+          if-no-files-found: error

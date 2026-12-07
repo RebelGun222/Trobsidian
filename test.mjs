@@ -15,10 +15,10 @@ function apply(){for(const p of effects){let a=Array.from(doc);a.splice(p.start,
 function input(prefix){return get('notes',n=>n.type==='input'&&n.id.startsWith(prefix));}
 send('initialize',{api:8,app:'0.54.0'});event('opened');event('activeChanged');event('changed');event('saved');assert.deepEqual(panelShows,[],'passive file events must not activate Trobsidian');command('notes');assert.deepEqual(panelShows,['notes'],'explicit command opens panel');command('vault');assert.equal(get('notes',n=>n.type==='heading'&&n.text.includes('Заголовок')).text,'Заголовок 😀');assert.deepEqual(storage.vaults[root],[path]);
 assert.ok(!all(panels.notes).some(n=>n.id?.startsWith('edit:')),'reading must not show edit buttons');
-assert.ok(get('notes',n=>n.id==='write'));command('write');
+assert.ok(get('notes',n=>n.id==='note_menu').options.includes('Правка блоков'));click('note_menu','Правка блоков');
 // Visual block editing: Markdown prefix and Unicode preserved; only that block changes.
 let edit=get('notes',n=>n.id?.startsWith('edit:'));click(edit.id);let field=input('block:');assert.equal(field.value,'# Заголовок 😀');click(field.id,'# Новый заголовок 🧪');click('finish_edit');apply();assert.ok(doc.startsWith('# Новый заголовок 🧪\n\n- [ ]'));assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Новый заголовок 🧪'));
-let task=get('notes',n=>n.type==='checkbox');click(task.id,true);apply();assert.ok(doc.includes('- [x]'));click(task.id,false);assert.equal(effects.length,0);let jump=get('vault',n=>n.id?.startsWith('jump:'));click(jump.id,null,'vault');assert.equal(selection.head,0);let link=get('notes',n=>n.id?.startsWith('link:'));click(link.id);assert.equal(opened,'/vault/Друг.md');
+let task=get('notes',n=>n.type==='checkbox');click(task.id,true);apply();assert.ok(doc.includes('- [x]'));click(task.id,false);assert.equal(effects.length,0);click('outline',null,'vault');let jump=get('vault',n=>n.id?.startsWith('jump:'));click(jump.id,null,'vault');assert.equal(selection.head,0);let link=get('notes',n=>n.id?.startsWith('link:'));click(link.id);assert.equal(opened,'/vault/Друг.md');
 // Entire fenced block editing, rather than incorrectly modifying surrounding text.
 let code=get('notes',n=>n.type==='code'&&n.text.includes('<script>'));assert.equal(code.text,'```js\n<script>\n```');let nodes=all(panels.notes);let codeEdit=nodes[nodes.indexOf(code)+1];click(codeEdit.id);field=input('block:');assert.equal(field.value,code.text);click(field.id,'```js\n<script>\nconsole.log("тест")\n```');apply();assert.ok(doc.includes('console.log("тест")'));
 // Native editable MD source. Simulate host order: top mode button before input blur;
@@ -43,7 +43,7 @@ console.log('PASS: real .md creation, root-only project, editing visual blocks a
 files['/vault/Готовый.MD']='# Готовая заметка 😀\n- [ ] Проверка\n';
 files['/vault/sub/Ready.Markdown']='## Imported\n';
 let before=JSON.stringify(files);
-command("vault");assert.ok(get('notes',n=>n.id==='open_md'));assert.ok(get('vault',n=>n.id==='open_md'));
+command("vault");assert.ok(get('notes',n=>n.id==='note_menu').options.includes('Открыть MD…'));assert.ok(get('vault',n=>n.id==='open_md'));
 click('open_md');assert.equal(prompts.at(-1).id,'open_md_path');answer('Готовый.MD');assert.equal(opened,'/vault/Готовый.MD');assert.equal(JSON.stringify(files),before);open(opened);assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Готовая заметка 😀'));
 command('md');field=input('source-md:');click(field.id,doc+'Новый текст\n');apply();save();assert.ok(files[path].endsWith('Новый текст\n'));
 click('open_md');answer('"/vault/sub/Ready.Markdown"');assert.equal(opened,'/vault/sub/Ready.Markdown');open(opened);assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Imported'));
@@ -91,3 +91,14 @@ command('choose_vault');event('folder');event('folder');event('opened');event('a
 command('scan_vault');assert.equal(shellCommands.length,commandsBefore+1,'explicit scan sends exactly one command');
 root='C:\\Vault';path=null;doc='';syntax='';event('folder');scanOverride={code:0,stdout:'__TROBSIDIAN_END__\r\n',stderr:''};command('scan_vault');assert.ok(shellCommands.at(-1).command.includes('-Command "'));assert.ok(!shellCommands.at(-1).command.includes('-EncodedCommand'));scanOverride=null;
 console.log('PASS: no automatic shell, explicit scan only, readable Windows command');
+
+root='/vault';files['/vault/Visual.md']='# Заголовок\n\n## Раздел\n\n**Жирный** и *курсив*.\n\n- пункт\n  - вложенный\n- [x] готово\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n> первая\n> вторая\n\n<script>alert(1)</script>\n\n[bad](javascript:alert(1))\n';
+open('/vault/Visual.md');command('notes');
+let control=all(panels.notes).filter(n=>n.type==='button'||n.type==='select');assert.ok(control.length<=5,'no buttons inside reading document');assert.ok(!control.some(n=>n.id?.startsWith('edit:')));
+let shellBefore=shellCommands.length, originalVisual=files[path];command('web_preview');assert.equal(prompts.at(-1).value,'Visual-preview.html');answer('Visual-preview.html');assert.equal(opened,'/vault/Visual-preview.html');
+let preview=files[opened];assert.equal(files[path],originalVisual);assert.equal(shellCommands.length,shellBefore);
+for(const expected of ['<main class="markdown-reading-view">','prefers-color-scheme:dark','<h1>Заголовок</h1>','<h2>Раздел</h2>','<strong>Жирный</strong>','<em>курсив</em>','<li>пункт<ul>','<li>вложенный</li>','<li class="task done">','<table><thead>','<th>A</th>','<td>2</td>','<blockquote><p>первая<br>вторая','&lt;script&gt;'])assert.ok(preview.includes(expected),expected);
+assert.ok(!preview.includes('<script>'));assert.ok(!preview.includes('href="javascript:'));assert.ok(notices.at(-1).includes('Предпросмотр в браузере'));
+command('web_preview');answer('Visual-preview.html');assert.equal(files['/vault/Visual-preview.html'],preview);
+fs.writeFileSync('visual-demo.html',preview);
+console.log('PASS: compact native reading, styled offline HTML snapshot, nested lists, tables, safe escaped content, no shell, no source changes, no overwrite');

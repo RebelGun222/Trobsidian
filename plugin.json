@@ -1,7 +1,7 @@
 {
   "id": "trobsidian",
   "name": "Trobsidian",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "wasm": "plugin.wasm",
   "permissions": [
     "fs",
@@ -73,6 +73,14 @@
     {
       "id": "new_folder",
       "title": "Trobsidian: новая папка…"
+    },
+    {
+      "id": "web_preview",
+      "title": "Trobsidian: HTML-предпросмотр в стиле Obsidian…"
+    },
+    {
+      "id": "outline",
+      "title": "Trobsidian: показать / скрыть оглавление"
     }
   ],
   "panels": [
