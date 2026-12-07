@@ -230,7 +230,7 @@ static void notes_panel(void){
         if(is_html){if(to_md(doc))textnode(&b,"code",md);}
         else {
             muted(&b,"Исходник той же заметки. После правок нажмите «Применить правки», затем Ctrl+S.");
-            inputnode(&b,id,doc);button(&b,"apply_hint","Применить правки",0);
+            button(&b,"apply_hint","Применить правки",0);inputnode(&b,id,doc);
         }
     } else if(!*doc)muted(&b,"Пустая заметка. Нажмите MD, чтобы добавить текст.");
     else if(is_html){if(to_md(doc))render_reading(&b,md);}

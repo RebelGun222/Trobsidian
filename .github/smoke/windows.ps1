@@ -160,13 +160,13 @@ public static class Stage0Ui {
     Start-Sleep -Seconds 1
     Capture '05-md-in-place.png'
     $panelText = (Get-Content $note -Raw) + [Environment]::NewLine + 'WINQA-IN-PANEL'
-    [Stage0Ui]::Click($h,[int](496*$scale),[int](195*$scale),1)
+    [Stage0Ui]::Click($h,[int](496*$scale),[int](230*$scale),1)
     [System.Windows.Forms.Clipboard]::SetText($panelText)
     [System.Windows.Forms.SendKeys]::SendWait('^a')
     [System.Windows.Forms.SendKeys]::SendWait('^v')
     Start-Sleep -Seconds 1
     Capture '05a-source-buffer-dirty.png'
-    [Stage0Ui]::Click($h,[int](340*$scale),[int](120*$scale),1)
+    [Stage0Ui]::Click($h,[int](345*$scale),[int](172*$scale),1)
     Start-Sleep -Seconds 1
     if ((Get-FileHash $note).Hash -ne $before) { throw 'Panel edit must not write the disk before Ctrl+S' }
     [System.Windows.Forms.SendKeys]::SendWait('^s')
