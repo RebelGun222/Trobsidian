@@ -178,6 +178,24 @@ public static class Stage0Ui {
       }
       throw "WebView child was created but the static test page was not visible in $name"
     }
+    function Write-ClipboardText($value) {
+      [System.Windows.Forms.Clipboard]::SetText($value)
+      [System.Windows.Forms.SendKeys]::SendWait('^v')
+      Start-Sleep -Milliseconds 300
+    }
+    function Require-FocusedText($expected, $stage, [switch]$Exact) {
+      [System.Windows.Forms.Clipboard]::SetText('sentinel before copy')
+      [System.Windows.Forms.SendKeys]::SendWait('^a')
+      [System.Windows.Forms.SendKeys]::SendWait('^c')
+      Start-Sleep -Milliseconds 300
+      $actual = [System.Windows.Forms.Clipboard]::GetText()
+      if ($Exact) { $matches = $actual -ceq $expected }
+      else { $matches = $actual.Contains($expected) }
+      if (!$matches) {
+        Capture ("failed-focus-" + $stage + ".png")
+        throw "Expected focused control contents at $stage"
+      }
+    }
     Capture '01-native.png'
     Click 359 18
     Capture '01a-plugins-menu.png'
@@ -187,6 +205,9 @@ public static class Stage0Ui {
     Require-State 'visible' 1
     Require-State 'served embedded HTML' 1
     Require-PaintedSurface '02-visible-with-native-tabs.png'
+    Click 500 254
+    Write-ClipboardText 'Проверка панели'
+    Require-FocusedText 'Проверка панели' 'embedded-first' -Exact
     # Native menu occupies the child pane's screen area when open.
     $hidden = Count-State 'hidden'
     Click 359 18
@@ -204,12 +225,46 @@ public static class Stage0Ui {
       throw "Expected native PHP to be active, got $activeTitle"
     }
     Capture '05-php-hides-child.png'
+    Click 360 133
+    [System.Windows.Forms.SendKeys]::SendWait('^{END}')
+    Write-ClipboardText ' // unsaved native probe'
+    Require-FocusedText 'unsaved native probe' 'native-before-cycles'
+    [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}')
     $visible = Count-State 'visible'
     Click 359 18
     Click 379 51
     Require-State 'visible' ($visible+1)
     if ((Count-State 'created') -ne 1) { throw 'Switching panes unexpectedly rebuilt the child instance' }
     Require-PaintedSurface '06-returns-to-child.png'
+    Click 500 254
+    Require-FocusedText 'Проверка панели' 'embedded-return' -Exact
+    $initialCreated = Count-State 'created'
+    $initialClosed = Count-State 'closed'
+    $initialServed = Count-State 'served embedded HTML'
+    for ($cycle=1; $cycle -le 30; $cycle++) {
+      Click 558 54
+      Require-State 'closed' ($initialClosed + $cycle)
+      Click 359 18
+      Click 379 51
+      Require-State 'created' ($initialCreated + $cycle)
+      Require-State 'served embedded HTML' ($initialServed + $cycle)
+      $image = 'cycle-{0:00}.png' -f $cycle
+      Require-PaintedSurface $image
+      if ($cycle -notin 1,15,30) { Remove-Item -LiteralPath (Join-Path $out $image) }
+    }
+    if ((Count-State 'created') -ne ($initialCreated + 30) -or
+        (Count-State 'closed') -ne ($initialClosed + 30)) {
+      throw 'Expected exactly one child instance per close/reopen cycle'
+    }
+    $hidden = Count-State 'hidden'
+    Click 318 54
+    Require-State 'hidden' ($hidden+1)
+    if ([Stage0Ui]::Title($h) -notmatch '^Index\.php') { throw 'PHP did not regain focus at the end' }
+    Click 360 133
+    Require-FocusedText 'unsaved native probe' 'native-after-cycles'
+    Capture '07-native-unsaved-after-cycles.png'
+    Write-Output 'Thirty close/reopen cycles painted one page each; unsaved native text survived.'
+
     node tests/reference/fixture.mjs verify $vault | Set-Content (Join-Path $out 'after.json')
     if ($LASTEXITCODE -ne 0 -or (Get-FileHash $php).Hash -ne $phpSha) { throw 'Native file changed' }
     Write-Output 'Native menu and PHP switch hid the local child; switching back reused one instance.'
