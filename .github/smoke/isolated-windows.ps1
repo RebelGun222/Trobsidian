@@ -143,18 +143,12 @@ public static class Stage0Ui {
     Start-Sleep -Milliseconds 700
     Click 360 227
     Capture '05-reading.png'
-    # Tab x-positions change with DPI. Explicitly open the existing PHP
-    # fixture via the native dialog, and require the expected document title.
-    [System.Windows.Forms.SendKeys]::SendWait('^o')
-    $dialog = [IntPtr]::Zero
-    for ($i=0; $i -lt 16; $i++) {
-      Start-Sleep -Milliseconds 250
-      $dialog = [Stage0Ui]::GetForegroundWindow()
-      if ([Stage0Ui]::ClassName($dialog) -eq '#32770') { break }
-    }
-    if ([Stage0Ui]::ClassName($dialog) -ne '#32770') { throw 'Native file dialog did not open' }
-    [System.Windows.Forms.Clipboard]::SetText($php)
-    [System.Windows.Forms.SendKeys]::SendWait('^v{ENTER}')
+    # The left dock boundary is not linear in DPI. Calibrate the native PHP
+    # tab center from images of the pinned host and exact test window size.
+    # Require the app title as evidence of actual focus; don't just diff PNGs.
+    $nativeTabX = switch ($dpi) { 120 { 320 } 144 { 435 } default { 318 } }
+    [Stage0Ui]::Click($h, $nativeTabX, [int](53 * $dpi / 96.0), 1)
+    Capture '06a-after-tab-click.png'
     for ($i=0; $i -lt 16; $i++) {
       Start-Sleep -Milliseconds 250
       $app.Refresh()
