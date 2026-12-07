@@ -57,20 +57,24 @@ static void draw_workspace(void) {
     B ui = buf(panel,sizeof panel);
     startpanel(&ui);
     textnode(&ui,"heading","Trobsidian");
-    muted(&ui,"Тестовый режим API 8: чтение Markdown в одной вкладке.");
+    muted(&ui,"Только чтение · файлы не изменяются.");
     if (!*workspace.root) {
-        muted(&ui,"Откройте проект в TrorPad, затем разрешите читать Markdown из его папки.");
+        muted(&ui,"Для начала откройте папку в TrorPad.");
         button(&ui,"use_project","Использовать папку проекта",1);
     } else {
-        muted(&ui,workspace.root);
+        char folder[4140];
+        B label = buf(folder, sizeof folder);
+        add(&label, "Папка заметок: ");
+        add(&label, workspace.root);
+        muted(&ui,folder);
         startcol(&ui,"row");
-        button(&ui,"use_project","Выбрать текущий проект",0);
+        button(&ui,"use_project","Сменить на папку проекта",0);
         endcol(&ui);
         child(&ui);
-        add(&ui,"{\"type\":\"input\",\"id\":\"note_path\",\"hint\":\"Заметка.md или Папка/Заметка.md\",\"value\":");
+        add(&ui,"{\"type\":\"input\",\"id\":\"note_path\",\"hint\":\"Путь внутри папки: Папка/Заметка.md\",\"value\":");
         quote(&ui,workspace.requested);
         putc_(&ui,'}');
-        button(&ui,"open_note","Открыть Markdown",1);
+        button(&ui,"open_note","Открыть заметку",1);
     }
     if (*workspace.problem) textnode(&ui,"text",workspace.problem);
     if (*workspace.note) {
@@ -91,7 +95,7 @@ static void workspace_error(const char *message) {
 static void bind_project(void) {
     char project[4096];
     if (!current_project(project)) {
-        workspace_error("Нет открытой папки проекта. Сначала выберите её в TrorPad.");
+        workspace_error("Сначала откройте папку в TrorPad, затем нажмите кнопку ещё раз.");
         return;
     }
     if (!eq(workspace.root,project)) {
@@ -108,8 +112,12 @@ static void open_note(void) {
         workspace_error("Сначала разрешите чтение из папки проекта.");
         return;
     }
+    if (!*workspace.requested) {
+        workspace_error("Введите имя файла или путь внутри папки заметок, например Папка/Заметка.md.");
+        return;
+    }
     if (!valid_note(workspace.requested)) {
-        workspace_error("Укажите безопасный путь к .md или .markdown внутри выбранной папки.");
+        workspace_error("Нужен путь внутри папки заметок с расширением .md или .markdown.");
         return;
     }
     if (!current_project(project) || !eq(workspace.root,project)) {
@@ -118,7 +126,18 @@ static void open_note(void) {
     }
     const char *payload = call1("read_file","path",workspace.requested);
     if (!decode(payload,workspace.candidate,sizeof workspace.candidate)) {
-        workspace_error("Заметка недоступна, не в UTF-8 или превышает лимит (512 КБ).");
+        const char *reason = " Проверьте путь, UTF-8 и размер (до 512 КБ).";
+        const char *prefix = "Не удалось открыть «", *suffix = "».";
+        B error = buf(workspace.problem, sizeof workspace.problem);
+        if (len(prefix) + len(workspace.requested) + len(suffix) + len(reason) < sizeof workspace.problem) {
+            add(&error,prefix);
+            add(&error,workspace.requested);
+            add(&error,suffix);
+        } else {
+            add(&error,"Не удалось открыть заметку.");
+        }
+        add(&error,reason);
+        draw_workspace();
         return;
     }
     cp(workspace.note,sizeof workspace.note,workspace.requested);

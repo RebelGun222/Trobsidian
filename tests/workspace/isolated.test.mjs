@@ -126,3 +126,31 @@ test('project vault is opt-in and mismatched or unsafe paths never reach file AP
   assert.equal(reads(), 2);
   assert.deepEqual(h.unsupported, []);
 });
+
+test('first-use instructions distinguish the project, a relative path, and read-only mode', async () => {
+  const h = await harness();
+  const copy = () => nodes(h.view).map(n => n.text ?? '').join('\n');
+  h.setRoot('');
+  h.event('panel_open', { panel: 'notes' });
+  assert.match(copy(), /Только чтение/);
+  assert.match(copy(), /откройте папку в TrorPad/i);
+  assert.ok(!nodes(h.view).some(n => n.id === 'note_path'));
+  h.click('use_project');
+  assert.match(copy(), /сначала откройте папку в TrorPad/i);
+  h.setRoot('/vault');
+  h.click('use_project');
+  assert.match(copy(), /Папка заметок: \/vault/);
+  h.click('open_note');
+  assert.match(copy(), /Введите имя файла или путь внутри папки заметок/);
+  assert.ok(!h.calls.some(x => x.method === 'read_file'));
+  h.typePath('Папка А/Заметка.MD');
+  h.click('open_note');
+  h.typePath('Не найдена.md');
+  h.click('open_note');
+  assert.match(copy(), /Не удалось открыть «Не найдена\.md»/);
+  assert.ok(heading(h.view, 'Заметка А'), 'failed open must not displace the current note');
+  h.typePath('Папка Б/Заметка.md');
+  h.click('open_note');
+  assert.doesNotMatch(copy(), /Не удалось открыть/);
+  assert.ok(heading(h.view, 'Заметка Б'));
+});
