@@ -1,7 +1,7 @@
 {
   "id": "trobsidian",
   "name": "Trobsidian",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "wasm": "plugin.wasm",
   "permissions": [
     "fs"
@@ -17,8 +17,16 @@
   "commands": [
     {
       "id": "notes",
-      "title": "Trobsidian: визуальная заметка",
+      "title": "Trobsidian: открыть рабочую вкладку",
       "key": "Ctrl+Alt+M"
+    },
+    {
+      "id": "write",
+      "title": "Trobsidian: правка заметки"
+    },
+    {
+      "id": "quick",
+      "title": "Trobsidian: быстрый переход"
     },
     {
       "id": "vault",
@@ -57,12 +65,12 @@
   "panels": [
     {
       "id": "notes",
-      "title": "Trobsidian — заметка",
+      "title": "Trobsidian",
       "dock": "center"
     },
     {
       "id": "vault",
-      "title": "Trobsidian — хранилище",
+      "title": "Trobsidian — заметки",
       "dock": "left"
     }
   ]
