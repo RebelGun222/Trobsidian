@@ -1043,7 +1043,7 @@ index 0000000..6907fd2
 +}
 diff --git a/src/app/webview_spike.rs b/src/app/webview_spike.rs
 new file mode 100644
-index 0000000..d72eee8
+index 0000000..055bb92
 --- /dev/null
 +++ b/src/app/webview_spike.rs
 @@ -0,0 +1,240 @@
@@ -1243,7 +1243,7 @@ index 0000000..d72eee8
 +/// keyboard focus. Never steal focus from another native window or control.
 +fn restore_host_focus(view: &WebView, parent: Option<isize>) -> bool {
 +    let Some(parent) = parent else { return false; };
-+    let child = view.hwnd().0;
++    let child = wry::WebViewExtWindows::hwnd(view).0;
 +    let mut info = GUITHREADINFO::default();
 +    info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
 +    let owns_focus = unsafe {
