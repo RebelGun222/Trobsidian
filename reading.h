@@ -43,10 +43,10 @@ static void reading_flush(Reading *r) {
 
 static void reading_prefix(Reading *r) {
     if(r->text.n || r->cell) return;
-    for(unsigned i=0;i<r->quotes && i<6;i++) add(&r->text,"│ ");
+    for(unsigned i=0;i<r->quotes && i<6;i++) add(&r->text,"› ");
     if(r->item) {
         for(unsigned i=1;i<r->depth && i<=8;i++) add(&r->text,"  ");
-        if(r->task) add(&r->text,r->task==' '?"☐ ":"☑ ");
+        if(r->task) add(&r->text,r->task==' '?"[ ] ":"[x] ");
         else if(r->depth && r->depth<=32 && r->ordered[r->depth-1]) {
             number(&r->text,r->next[r->depth-1]); add(&r->text,". ");
         } else add(&r->text,r->depth>1?"◦ ":"• ");
@@ -122,7 +122,7 @@ static int reading_text(MD_TEXTTYPE type, const MD_CHAR *s, MD_SIZE n, void *use
     else if(type==MD_TEXT_SOFTBR || (r->cell&&type==MD_TEXT_BR)) putc_(&r->text,' ');
     else if(type==MD_TEXT_BR) {
         putc_(&r->text,'\n');
-        for(unsigned i=0;i<r->quotes && i<6;i++) add(&r->text,"│ ");
+        for(unsigned i=0;i<r->quotes && i<6;i++) add(&r->text,"› ");
     } else if(type==MD_TEXT_ENTITY) {
         if(n>3&&s[1]=='#') {
             unsigned base=10,i=2,c=0;

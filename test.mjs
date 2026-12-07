@@ -70,7 +70,7 @@ console.log('PASS: existing Markdown open, Unicode, case-insensitive extensions,
 root='/vault';files['/vault/Reading.md']='# Чтение\n\n- пункт\n> цитата\n\n```js\nlet x = 1;\n```\n';
 open('/vault/Reading.md');assert.ok(get('notes',n=>n.type==='heading'&&n.text==='Чтение'));assert.ok(!all(panels.notes).some(n=>n.id?.startsWith('edit:')));
 assert.equal(get('notes',n=>n.type==='code').text,'let x = 1;');
-assert.ok(get('notes',n=>n.text==='• пункт'));assert.ok(get('notes',n=>n.text==='│ цитата'));
+assert.ok(get('notes',n=>n.text==='• пункт'));assert.ok(get('notes',n=>n.text==='› цитата'));
 click('note_menu','Быстрый переход');assert.equal(prompts.at(-1).id,'quick_note');assert.ok(prompts.at(-1).items.includes('/vault/Reading.md'));answer('/vault/Друг.md');assert.equal(opened,'/vault/Друг.md');
 command('write');assert.equal(opened,path);command('notes');assert.ok(!all(panels.notes).some(n=>n.id?.startsWith('edit:')));
 console.log('PASS: clean central reading workspace, code without fences, list/quote formatting, quick note picker and reading/edit switch');
@@ -116,7 +116,7 @@ let noteUI=all(panels.notes);
 assert.deepEqual(noteUI.filter(n=>n.type==='heading').map(n=>n.text),['Заголовок','Раздел']);
 assert.ok(noteUI.some(n=>n.text==='Жирный и курсив.'));
 assert.ok(noteUI.some(n=>n.text==='  ◦ вложенный'));
-assert.ok(noteUI.some(n=>n.text==='☑ готово'));
+assert.ok(noteUI.some(n=>n.text==='[x] готово'));
 assert.deepEqual(get('notes',n=>n.type==='table').columns,['A','B']);
 assert.deepEqual(get('notes',n=>n.type==='table').rows,[['1','2']]);
 assert.deepEqual(all(panels.vault).filter(n=>n.type==='button'&&!n.id.startsWith('jump:')).map(n=>n.id),['new_note','vault_menu','outline']);
