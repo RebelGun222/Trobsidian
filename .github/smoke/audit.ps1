@@ -30,7 +30,7 @@ try {
   Write-Output 'App-local Mesa llvmpipe installed in throwaway Windows runner.'
   $appdata = [Environment]::GetFolderPath('ApplicationData')
   $pluginDir = Join-Path $appdata 'tror\data\plugins\trobsidian'
-  $version = (Get-Content (Join-Path $root 'plugin.json') -Raw | ConvertFrom-Json).version
+  $version = '0.8.0-rc.3'
   $zip = Join-Path $root ".baseline\trobsidian-$version.zip"
   if (!(Test-Path $zip)) { throw 'Expected package built in this workflow' }
   New-Item -ItemType Directory -Force $pluginDir | Out-Null
@@ -44,6 +44,11 @@ try {
   '# ВНЕ БАЗЫ' | Set-Content -Encoding utf8 $outside
   '<?php echo 42;' | Set-Content -Encoding utf8 $php
   @'
+---
+tags: [проект, тест]
+status: draft
+---
+
 # План разработки 🧪
 
 Trobsidian открывает заметку для **чтения** и *курсива*.
@@ -93,6 +98,11 @@ public static class Stage0Ui {
     keybd_event(mod1,0,0,UIntPtr.Zero);keybd_event(mod2,0,0,UIntPtr.Zero);
     keybd_event(key,0,0,UIntPtr.Zero);keybd_event(key,0,2,UIntPtr.Zero);
     keybd_event(mod2,0,2,UIntPtr.Zero);keybd_event(mod1,0,2,UIntPtr.Zero);
+  }
+  public static void ScrollTop(IntPtr hwnd,int x,int y) {
+    Point p=new Point{x=x,y=y};if(!ClientToScreen(hwnd,ref p))throw new Exception("client origin");
+    SetCursorPos(p.x,p.y);System.Threading.Thread.Sleep(180);
+    for(int i=0;i<5;i++){mouse_event(0x800,0,0,120,UIntPtr.Zero);System.Threading.Thread.Sleep(65);}
   }
   public static void Click(IntPtr hwnd,int x,int y,int times) {
     Point p=new Point{x=x,y=y};if(!ClientToScreen(hwnd,ref p))throw new Exception("client origin");
@@ -153,7 +163,28 @@ public static class Stage0Ui {
     Start-Sleep -Seconds 1
     [Stage0Ui]::Click($h,[int](367*$scale),[int](93*$scale),1)
     Start-Sleep -Seconds 1
-    Capture '05-md-button.png'
+    Capture '05-md-in-place.png'
+    $panelText = (Get-Content $note -Raw) + [Environment]::NewLine + 'WINQA-IN-PANEL'
+    [Stage0Ui]::Click($h,[int](496*$scale),[int](230*$scale),1)
+    [System.Windows.Forms.Clipboard]::SetText($panelText)
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('^v')
+    Start-Sleep -Seconds 1
+    Capture '05a-source-buffer-dirty.png'
+    # Pasting a long note scrolls the toolbar out of view. Return to the top
+    # while the field still owns the caret, then use the visible Apply button.
+    [System.Windows.Forms.SendKeys]::SendWait('^{HOME}')
+    [Stage0Ui]::ScrollTop($h,[int](480*$scale),[int](110*$scale))
+    Start-Sleep -Seconds 1
+    Capture '05a-apply-visible.png'
+    [Stage0Ui]::Click($h,[int](345*$scale),[int](181*$scale),1)
+    Start-Sleep -Seconds 1
+    if ((Get-FileHash $note).Hash -ne $before) { throw 'Panel edit must not write the disk before Ctrl+S' }
+    [System.Windows.Forms.SendKeys]::SendWait('^s')
+    Start-Sleep -Seconds 1
+    if ((Get-Content $note -Raw) -notmatch 'WINQA-IN-PANEL') { throw 'Panel edit did not save to the original Markdown' }
+    $before = (Get-FileHash $note).Hash
+    Capture '05b-source-buffer-saved.png'
     [Stage0Ui]::Click($h,[int](410*$scale),[int](53*$scale),1)
     Start-Sleep -Seconds 1
     Capture '06-source-tab.png'
@@ -167,6 +198,15 @@ public static class Stage0Ui {
     [Stage0Ui]::Keys(17,18,77)
     Start-Sleep -Seconds 1
     Capture '07-reading-after-save.png'
+    [Stage0Ui]::Click($h,[int](425*$scale),[int](93*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '07a-context-control.png'
+    [Stage0Ui]::Click($h,[int](110*$scale),[int](235*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '07b-context-dropdown.png'
+    [Stage0Ui]::Click($h,[int](100*$scale),[int](264*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '07c-properties.png'
     [System.Windows.Forms.SendKeys]::SendWait('^o')
     Start-Sleep -Seconds 2
     $dialog = [Stage0Ui]::GetForegroundWindow()
@@ -176,6 +216,32 @@ public static class Stage0Ui {
       Start-Sleep -Seconds 2
       Capture '08-file-dialog-outside-vault.png'
     } else { Write-Output "File dialog not detected: $([Stage0Ui]::ClassName($dialog))" }
-    Write-Output 'Native edit saved only after Ctrl+S. Inspect the screenshots to verify visual assertions.'
+    # UI scale of TrorPad, not Windows monitor DPI. Confirm the value
+    # visually in the settings screenshot before considering it a pass.
+    [System.Windows.Forms.SendKeys]::SendWait('^,')
+    Start-Sleep -Seconds 1
+    [Stage0Ui]::Click($h,[int](343*$scale),[int](166*$scale),1)
+    Start-Sleep -Seconds 1
+    Capture '09-scale-control-100.png'
+    [Stage0Ui]::Click($h,[int](706*$scale),[int](337*$scale),1)
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('1.25{ENTER}')
+    Start-Sleep -Seconds 1
+    Capture '10-scale-control-125.png'
+    [Stage0Ui]::Keys(17,18,77)
+    Start-Sleep -Seconds 1
+    Capture '11-reading-ui-scale-125.png'
+    [System.Windows.Forms.SendKeys]::SendWait('^,')
+    Start-Sleep -Seconds 1
+    Capture '12-reopen-fonts.png'
+    [Stage0Ui]::Click($h,[int](622*$scale),[int](469*$scale),1)
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('1.50{ENTER}')
+    Start-Sleep -Seconds 1
+    Capture '13-scale-control-150.png'
+    [Stage0Ui]::Keys(17,18,77)
+    Start-Sleep -Seconds 1
+    Capture '14-reading-ui-scale-150.png'
+    Write-Output 'Panel and native edits saved only after Ctrl+S. Inspect the screenshots to verify visual assertions.'
   } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }
 } finally { Stop-Transcript }
