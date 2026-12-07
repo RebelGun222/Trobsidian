@@ -1043,11 +1043,13 @@ index 0000000..6907fd2
 +}
 diff --git a/src/app/webview_spike.rs b/src/app/webview_spike.rs
 new file mode 100644
-index 0000000..9b484ff
+index 0000000..46e6ce1
 --- /dev/null
 +++ b/src/app/webview_spike.rs
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,208 @@
 +#![cfg(all(windows, feature = "trobsidian-webview-spike"))]
++
++use std::borrow::Cow;
 +
 +use eframe::egui;
 +use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -1055,19 +1057,42 @@ index 0000000..9b484ff
 +    Foundation::RECT,
 +    UI::WindowsAndMessaging::GetClientRect,
 +};
-+use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, dpi::{PhysicalPosition, PhysicalSize}};
++use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, dpi::{PhysicalPosition, PhysicalSize}, http};
 +
 +#[path = "webview_geometry.rs"]
 +mod geometry;
 +use geometry::{Bounds, child_bounds};
 +
 +const PANE_ID: &str = "notes";
++const SCHEME: &str = "trobspike";
++const PAGE_PATH: &str = "/index.html";
++const LOCAL_PAGE: &str = "trobspike://localhost/index.html";
++const WINDOWS_PAGE: &str = "https://trobspike.localhost/index.html";
++const POLICY: &str = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 +const PAGE: &str = r#"<!doctype html><meta charset="utf-8">
 +<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 +<title>Trobsidian WebView spike</title>
 +<style>body{color:#ebf9ff;background:#18384b;padding:24px;font:18px system-ui}input,button{font:inherit}</style>
 +<h1>Trobsidian WebView spike</h1><p>Local test surface. No files or host bridge.</p>
 +<label>Focus probe <input id="focus" autocomplete="off"></label> <button type="button">Tab target</button>"#;
++
++fn local_resource(_: wry::WebViewId<'_>, request: http::Request<Vec<u8>>) -> http::Response<Cow<'static, [u8]>> {
++    let uri = request.uri();
++    let allowed = request.method() == http::Method::GET
++        && uri.scheme_str() == Some(SCHEME)
++        && uri.authority().is_some_and(|host| host.as_str() == "localhost")
++        && uri.path_and_query().is_some_and(|p| p.as_str() == PAGE_PATH);
++    if allowed { eprintln!("[trob-webview-spike] served embedded HTML"); }
++    let body: Cow<'static, [u8]> = if allowed { Cow::Borrowed(PAGE.as_bytes()) } else { Cow::Borrowed(&[]) };
++    http::Response::builder()
++        .status(if allowed { http::StatusCode::OK } else { http::StatusCode::NOT_FOUND })
++        .header(http::header::CONTENT_TYPE, "text/html; charset=utf-8")
++        .header("Content-Security-Policy", POLICY)
++        .header("X-Content-Type-Options", "nosniff")
++        .header(http::header::CACHE_CONTROL, "no-store")
++        .body(body)
++        .expect("static response fields")
++}
 +
 +pub(super) fn pane_key() -> u64 { super::dock::plugin_key("trobsidian", PANE_ID) }
 +
@@ -1150,9 +1175,11 @@ index 0000000..9b484ff
 +                .with_focused(false)
 +                .with_incognito(true)
 +                .with_devtools(false)
++                .with_https_scheme(true)
++                .with_custom_protocol(SCHEME.into(), local_resource)
 +                .with_navigation_handler(|url| {
-+                    let allowed = url == "about:blank";
-+                    let kind = if url.starts_with("data:") { "data" } else if allowed { "about:blank" } else { "other" };
++                    let allowed = url == WINDOWS_PAGE;
++                    let kind = if allowed { "embedded" } else { "other" };
 +                    eprintln!("[trob-webview-spike] navigation {kind}, allow={allowed}");
 +                    allowed
 +                })
@@ -1164,7 +1191,7 @@ index 0000000..9b484ff
 +                    eprintln!("[trob-webview-spike] page {phase}");
 +                })
 +                .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-+                .with_html(PAGE)
++                .with_url(LOCAL_PAGE)
 +                .build_as_child(frame);
 +            match created {
 +                Ok(view) => {

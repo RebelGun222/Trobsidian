@@ -185,6 +185,7 @@ public static class Stage0Ui {
     Capture '01b-after-menu-selection.png'
     Require-State 'created' 1
     Require-State 'visible' 1
+    Require-State 'served embedded HTML' 1
     Require-PaintedSurface '02-visible-with-native-tabs.png'
     # Native menu occupies the child pane's screen area when open.
     $hidden = Count-State 'hidden'
