@@ -1,0 +1,1669 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 88eaf76..fe9642d 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -146,7 +146,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0fca89247609239eeb6915e6991111866b92d7b31025e69302bbf430cc4d2c38"
+ dependencies = [
+  "cfg-if",
+- "getrandom 0.3.4",
+  "getrandom 0.4.3",
+  "once_cell",
+  "serde",
+@@ -163,6 +162,12 @@ dependencies = [
+  "memchr",
+ ]
+ 
++[[package]]
++name = "ambient-authority"
++version = "0.0.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b"
++
+ [[package]]
+ name = "android-activity"
+ version = "0.6.1"
+@@ -730,6 +735,48 @@ dependencies = [
+  "wayland-client",
+ ]
+ 
++[[package]]
++name = "cap-fs-ext"
++version = "4.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "56ff379b70af8e08307a8f65e7040c7301cb4a572538ade16b4984f0da77847f"
++dependencies = [
++ "cap-primitives",
++ "cap-std",
++ "io-lifetimes 3.0.2",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "cap-primitives"
++version = "4.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8b5f74729fd2f44701d1a8eb47e906cdb3ccd9ec0f02baad85a744b791940b18"
++dependencies = [
++ "ambient-authority",
++ "fs-set-times",
++ "io-extras",
++ "io-lifetimes 3.0.2",
++ "ipnet",
++ "maybe-owned",
++ "rustix 1.1.6",
++ "rustix-linux-procfs",
++ "windows-sys 0.61.2",
++ "winx",
++]
++
++[[package]]
++name = "cap-std"
++version = "4.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c1ec78e242cfa2cfe276807ac2ecc00315a6c97786977414bcd1c3963b6c91b8"
++dependencies = [
++ "cap-primitives",
++ "io-extras",
++ "io-lifetimes 3.0.2",
++ "rustix 1.1.6",
++]
++
+ [[package]]
+ name = "cc"
+ version = "1.11.3"
+@@ -1715,6 +1762,17 @@ dependencies = [
+  "percent-encoding",
+ ]
+ 
++[[package]]
++name = "fs-set-times"
++version = "0.20.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7faf4684e58845f735514afb09ff7404ab7c26faf9f4d84dbc783a691256ee07"
++dependencies = [
++ "io-lifetimes 2.0.4",
++ "rustix 1.1.6",
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "futures-channel"
+ version = "0.3.34"
+@@ -2464,6 +2522,34 @@ dependencies = [
+  "derive_utils",
+ ]
+ 
++[[package]]
++name = "io-extras"
++version = "0.19.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "174362052ac8354d7e0c8be593872c476f204f83e6c4987d9ba760a3d801de26"
++dependencies = [
++ "io-lifetimes 3.0.2",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "io-lifetimes"
++version = "2.0.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "06432fb54d3be7964ecd3649233cddf80db2832f47fec34c01f65b3d9d774983"
++
++[[package]]
++name = "io-lifetimes"
++version = "3.0.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b28156deaa5fb6c0f06c23351eefb194a4bc8e3a0e934c3cb13ff8496aa30481"
++
++[[package]]
++name = "ipnet"
++version = "2.12.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
++
+ [[package]]
+ name = "itertools"
+ version = "0.15.0"
+@@ -2805,6 +2891,12 @@ version = "0.18.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
+ 
++[[package]]
++name = "maybe-owned"
++version = "0.3.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4"
++
+ [[package]]
+ name = "md-5"
+ version = "0.11.0"
+@@ -4411,6 +4503,16 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "rustix-linux-procfs"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2fc84bf7e9aa16c4f2c758f27412dc9841341e16aa682d9c7ac308fe3ee12056"
++dependencies = [
++ "once_cell",
++ "rustix 1.1.6",
++]
++
+ [[package]]
+ name = "rustls-pki-types"
+ version = "1.16.0"
+@@ -4985,7 +5087,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+ dependencies = [
+  "fastrand",
+- "getrandom 0.3.4",
++ "getrandom 0.4.3",
+  "once_cell",
+  "rustix 1.1.6",
+  "windows-sys 0.61.2",
+@@ -5313,6 +5415,17 @@ dependencies = [
+  "petgraph",
+ ]
+ 
++[[package]]
++name = "trobsidian-vault"
++version = "0.1.0"
++dependencies = [
++ "cap-fs-ext",
++ "cap-std",
++ "serde",
++ "serde_json",
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "tror-ui"
+ version = "0.1.0"
+@@ -5369,6 +5482,7 @@ dependencies = [
+  "suppaftp",
+  "syntect",
+  "trash",
++ "trobsidian-vault",
+  "tror-ui",
+  "two-face",
+  "ureq",
+@@ -6543,6 +6657,16 @@ dependencies = [
+  "version_check",
+ ]
+ 
++[[package]]
++name = "winx"
++version = "0.36.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774"
++dependencies = [
++ "bitflags 2.13.2",
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "wit-bindgen"
+ version = "0.57.1"
+diff --git a/Cargo.toml b/Cargo.toml
+index 1dc27f1..a217e26 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -47,6 +47,7 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+ portable-pty = "0.9"
+ trash = "5"
+ tror-ui = { path = "crates/tror-ui" }
++trobsidian-vault = { path = "crates/trobsidian-vault" }
+ 
+ [profile.release]
+ opt-level = 3
+diff --git a/crates/trobsidian-vault/Cargo.lock b/crates/trobsidian-vault/Cargo.lock
+new file mode 100644
+index 0000000..2e1f431
+--- /dev/null
++++ b/crates/trobsidian-vault/Cargo.lock
+@@ -0,0 +1,343 @@
++# This file is automatically @generated by Cargo.
++# It is not intended for manual editing.
++version = 4
++
++[[package]]
++name = "ambient-authority"
++version = "0.0.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b"
++
++[[package]]
++name = "bitflags"
++version = "2.13.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
++
++[[package]]
++name = "cap-fs-ext"
++version = "4.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "56ff379b70af8e08307a8f65e7040c7301cb4a572538ade16b4984f0da77847f"
++dependencies = [
++ "cap-primitives",
++ "cap-std",
++ "io-lifetimes 3.0.2",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "cap-primitives"
++version = "4.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8b5f74729fd2f44701d1a8eb47e906cdb3ccd9ec0f02baad85a744b791940b18"
++dependencies = [
++ "ambient-authority",
++ "fs-set-times",
++ "io-extras",
++ "io-lifetimes 3.0.2",
++ "ipnet",
++ "maybe-owned",
++ "rustix",
++ "rustix-linux-procfs",
++ "windows-sys 0.61.2",
++ "winx",
++]
++
++[[package]]
++name = "cap-std"
++version = "4.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c1ec78e242cfa2cfe276807ac2ecc00315a6c97786977414bcd1c3963b6c91b8"
++dependencies = [
++ "cap-primitives",
++ "io-extras",
++ "io-lifetimes 3.0.2",
++ "rustix",
++]
++
++[[package]]
++name = "cfg-if"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
++
++[[package]]
++name = "errno"
++version = "0.3.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
++dependencies = [
++ "libc",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "fastrand"
++version = "2.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
++
++[[package]]
++name = "fs-set-times"
++version = "0.20.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7faf4684e58845f735514afb09ff7404ab7c26faf9f4d84dbc783a691256ee07"
++dependencies = [
++ "io-lifetimes 2.0.4",
++ "rustix",
++ "windows-sys 0.101.0",
++]
++
++[[package]]
++name = "getrandom"
++version = "0.4.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
++dependencies = [
++ "cfg-if",
++ "libc",
++ "r-efi",
++]
++
++[[package]]
++name = "io-extras"
++version = "0.19.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "174362052ac8354d7e0c8be593872c476f204f83e6c4987d9ba760a3d801de26"
++dependencies = [
++ "io-lifetimes 3.0.2",
++ "windows-sys 0.101.0",
++]
++
++[[package]]
++name = "io-lifetimes"
++version = "2.0.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "06432fb54d3be7964ecd3649233cddf80db2832f47fec34c01f65b3d9d774983"
++
++[[package]]
++name = "io-lifetimes"
++version = "3.0.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b28156deaa5fb6c0f06c23351eefb194a4bc8e3a0e934c3cb13ff8496aa30481"
++
++[[package]]
++name = "ipnet"
++version = "2.12.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
++
++[[package]]
++name = "itoa"
++version = "1.0.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
++
++[[package]]
++name = "libc"
++version = "0.2.191"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
++
++[[package]]
++name = "linux-raw-sys"
++version = "0.12.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
++
++[[package]]
++name = "maybe-owned"
++version = "0.3.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4"
++
++[[package]]
++name = "memchr"
++version = "2.8.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
++
++[[package]]
++name = "once_cell"
++version = "1.21.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
++
++[[package]]
++name = "proc-macro2"
++version = "1.0.107"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
++dependencies = [
++ "unicode-ident",
++]
++
++[[package]]
++name = "quote"
++version = "1.0.47"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
++dependencies = [
++ "proc-macro2",
++]
++
++[[package]]
++name = "r-efi"
++version = "7.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
++
++[[package]]
++name = "rustix"
++version = "1.1.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
++dependencies = [
++ "bitflags",
++ "errno",
++ "libc",
++ "linux-raw-sys",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "rustix-linux-procfs"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2fc84bf7e9aa16c4f2c758f27412dc9841341e16aa682d9c7ac308fe3ee12056"
++dependencies = [
++ "once_cell",
++ "rustix",
++]
++
++[[package]]
++name = "serde"
++version = "1.0.229"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
++dependencies = [
++ "serde_core",
++ "serde_derive",
++]
++
++[[package]]
++name = "serde_core"
++version = "1.0.229"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
++dependencies = [
++ "serde_derive",
++]
++
++[[package]]
++name = "serde_derive"
++version = "1.0.229"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn",
++]
++
++[[package]]
++name = "serde_json"
++version = "1.0.157"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
++dependencies = [
++ "itoa",
++ "memchr",
++ "serde",
++ "serde_core",
++ "zmij",
++]
++
++[[package]]
++name = "syn"
++version = "3.0.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "unicode-ident",
++]
++
++[[package]]
++name = "tempfile"
++version = "3.27.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
++dependencies = [
++ "fastrand",
++ "getrandom",
++ "once_cell",
++ "rustix",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "trobsidian-vault"
++version = "0.1.0"
++dependencies = [
++ "cap-fs-ext",
++ "cap-std",
++ "serde",
++ "serde_json",
++ "tempfile",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "unicode-ident"
++version = "1.0.27"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
++
++[[package]]
++name = "windows-link"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
++
++[[package]]
++name = "windows-link"
++version = "0.101.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
++
++[[package]]
++name = "windows-sys"
++version = "0.61.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
++dependencies = [
++ "windows-link 0.2.1",
++]
++
++[[package]]
++name = "windows-sys"
++version = "0.101.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
++dependencies = [
++ "windows-link 0.101.0",
++]
++
++[[package]]
++name = "winx"
++version = "0.36.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774"
++dependencies = [
++ "bitflags",
++ "windows-sys 0.101.0",
++]
++
++[[package]]
++name = "zmij"
++version = "1.0.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+diff --git a/crates/trobsidian-vault/Cargo.toml b/crates/trobsidian-vault/Cargo.toml
+new file mode 100644
+index 0000000..a61ac3d
+--- /dev/null
++++ b/crates/trobsidian-vault/Cargo.toml
+@@ -0,0 +1,18 @@
++[package]
++name = "trobsidian-vault"
++version = "0.1.0"
++edition = "2024"
++publish = false
++
++[dependencies]
++cap-std = "=4.0.3"
++cap-fs-ext = "=4.0.3"
++serde = { version = "1", features = ["derive"] }
++
++serde_json = "1"
++
++[dev-dependencies]
++tempfile = "=3.27.0"
++
++[target.'cfg(windows)'.dependencies]
++windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+diff --git a/crates/trobsidian-vault/src/files.rs b/crates/trobsidian-vault/src/files.rs
+new file mode 100644
+index 0000000..8b7867b
+--- /dev/null
++++ b/crates/trobsidian-vault/src/files.rs
+@@ -0,0 +1,243 @@
++#[path = "tree.rs"]
++mod tree;
++use cap_fs_ext::{DirExt, FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
++#[cfg(unix)]
++use cap_fs_ext::OpenOptionsSyncExt;
++use cap_std::fs::{Dir, File, Metadata, OpenOptions};
++use std::io::{self, Read};
++
++pub const MAX_NOTE_BYTES: usize = 512 * 1024;
++const MAX_NOTE_PATH_BYTES: usize = 3800;
++const MAX_VAULT_DEPTH: usize = 12;
++
++#[derive(Debug)]
++pub enum ReadError {
++    InvalidPath,
++    TooLarge,
++    InvalidUtf8,
++    Io(io::Error),
++}
++
++pub struct VaultRead(Dir);
++
++impl VaultRead {
++    #[cfg(any(windows, test))]
++    pub fn from_selected_directory(root: Dir) -> Self {
++        Self(root)
++    }
++
++    pub fn read_markdown(&self, relative: &str) -> Result<String, ReadError> {
++        let segments = note_path(relative)?;
++        let (file, parents) = segments.split_last().ok_or(ReadError::InvalidPath)?;
++        let mut current = self.0.try_clone().map_err(ReadError::Io)?;
++        for part in parents {
++            current = open_child_directory(&current, part).map_err(ReadError::Io)?;
++        }
++        let (opened, metadata) = open_note_handle(&current, file).map_err(ReadError::Io)?;
++        if metadata.len() > MAX_NOTE_BYTES as u64 {
++            return Err(ReadError::TooLarge);
++        }
++        let mut bytes = Vec::with_capacity(metadata.len() as usize);
++        opened.take(MAX_NOTE_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(ReadError::Io)?;
++        if bytes.len() > MAX_NOTE_BYTES {
++            return Err(ReadError::TooLarge);
++        }
++        String::from_utf8(bytes).map_err(|_| ReadError::InvalidUtf8)
++    }
++}
++
++fn not_regular() -> io::Error {
++    io::Error::new(io::ErrorKind::InvalidInput, "expected ordinary vault entry")
++}
++
++pub(super) fn open_child_directory(parent: &Dir, part: &str) -> io::Result<Dir> {
++    let metadata = parent.symlink_metadata(part)?;
++    if !metadata.is_dir() || is_link(&metadata) {
++        return Err(not_regular());
++    }
++    let dir = parent.open_dir_nofollow(part)?;
++    if is_link(&dir.dir_metadata()?) {
++        return Err(not_regular());
++    }
++    Ok(dir)
++}
++
++fn open_note_handle(parent: &Dir, file: &str) -> io::Result<(File, Metadata)> {
++    let metadata = parent.symlink_metadata(file)?;
++    if !metadata.is_file() || is_link(&metadata) {
++        return Err(not_regular());
++    }
++    let mut options = OpenOptions::new();
++    options.read(true).follow(FollowSymlinks::No);
++    #[cfg(unix)]
++    options.nonblock(true);
++    let opened = parent.open_with(file, &options)?;
++    let metadata = opened.metadata()?;
++    if !metadata.is_file() || is_link(&metadata) || metadata.nlink() != 1 {
++        return Err(not_regular());
++    }
++    Ok((opened, metadata))
++}
++
++fn is_link(meta: &Metadata) -> bool {
++    if meta.is_symlink() {
++        return true;
++    }
++    #[cfg(windows)]
++    {
++        use cap_fs_ext::OsMetadataExt;
++        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
++        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
++            return true;
++        }
++    }
++    false
++}
++
++fn valid_segment(segment: &str) -> bool {
++    if segment.is_empty()
++        || segment.starts_with(['.', ' '])
++        || segment.ends_with(['.', ' '])
++        || segment.chars().any(|c| c.is_control() || r#"\:*?"<>|"#.contains(c))
++    {
++        return false;
++    }
++    let stem = segment.split('.').next().unwrap_or_default().trim_end_matches(' ').to_ascii_uppercase();
++    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") {
++        return false;
++    }
++    !stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT")).is_some_and(|suffix| {
++        let mut suffix = suffix.chars();
++        suffix.next().is_some_and(|c| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³'))
++            && suffix.next().is_none()
++    })
++}
++
++fn markdown_name(name: &str) -> bool {
++    name.rsplit_once('.').is_some_and(|(_, ext)| {
++        ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
++    })
++}
++
++fn note_path(path: &str) -> Result<Vec<&str>, ReadError> {
++    if path.len() > MAX_NOTE_PATH_BYTES {
++        return Err(ReadError::InvalidPath);
++    }
++    let segments: Vec<_> = path.split('/').collect();
++    if segments.len() > MAX_VAULT_DEPTH + 1 || !segments.iter().all(|part| valid_segment(part)) {
++        return Err(ReadError::InvalidPath);
++    }
++    if !segments.last().is_some_and(|part| markdown_name(part)) {
++        return Err(ReadError::InvalidPath);
++    }
++    Ok(segments)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use cap_std::ambient_authority;
++    use std::{fs, path::Path};
++    use tempfile::TempDir;
++
++    pub(super) fn select(path: &Path) -> VaultRead {
++        VaultRead::from_selected_directory(Dir::open_ambient_dir(path, ambient_authority()).unwrap())
++    }
++
++    #[test]
++    fn exact_note_in_selected_folder_not_project() {
++        let vault = TempDir::new().unwrap();
++        let project = TempDir::new().unwrap();
++        for (root, bytes) in [
++            (vault.path(), "\u{feff}# Кириллица\r\n\r\nПривет 🙂\r\n"),
++            (project.path(), "# Другой проект\n"),
++        ] {
++            fs::create_dir(root.join("Папка")).unwrap();
++            fs::write(root.join("Папка/Заметка.MD"), bytes).unwrap();
++        }
++        let notes = select(vault.path());
++        let expected = fs::read(vault.path().join("Папка/Заметка.MD")).unwrap();
++        assert_eq!(notes.read_markdown("Папка/Заметка.MD").unwrap().as_bytes(), expected);
++    }
++
++    #[test]
++    fn rejects_non_note_and_non_portable_paths() {
++        let root = TempDir::new().unwrap();
++        let notes = select(root.path());
++        for path in ["../secret.md", "C:/note.md", r"C:\note.md", "/note.md",
++            ".obsidian/settings.md", "file.md:stream", "dir//note.md", "dir/./note.md",
++            "CON.md", "LPT¹.md", "photo.png", r"Папка\Заметка.md"] {
++            assert!(matches!(notes.read_markdown(path), Err(ReadError::InvalidPath)), "{path:?}");
++        }
++    }
++
++    #[test]
++    fn checks_byte_limit_and_utf8_without_altering_file() {
++        let root = TempDir::new().unwrap();
++        fs::write(root.path().join("limit.md"), vec![b'a'; MAX_NOTE_BYTES]).unwrap();
++        fs::write(root.path().join("too-big.md"), vec![b'a'; MAX_NOTE_BYTES + 1]).unwrap();
++        fs::write(root.path().join("invalid.md"), [0xff, 0x0d]).unwrap();
++        let notes = select(root.path());
++        assert_eq!(notes.read_markdown("limit.md").unwrap().len(), MAX_NOTE_BYTES);
++        assert!(matches!(notes.read_markdown("too-big.md"), Err(ReadError::TooLarge)));
++        assert!(matches!(notes.read_markdown("invalid.md"), Err(ReadError::InvalidUtf8)));
++        assert_eq!(fs::read(root.path().join("invalid.md")).unwrap(), [0xff, 0x0d]);
++    }
++
++    #[test]
++    fn missing_and_directory_are_not_notes() {
++        let root = TempDir::new().unwrap();
++        fs::create_dir(root.path().join("folder.md")).unwrap();
++        let notes = select(root.path());
++        assert!(matches!(notes.read_markdown("missing.md"), Err(ReadError::Io(e)) if e.kind()==io::ErrorKind::NotFound));
++        assert!(matches!(notes.read_markdown("folder.md"), Err(ReadError::Io(_))));
++    }
++
++    #[test]
++    fn rejects_hard_linked_notes() {
++        let root = TempDir::new().unwrap();
++        let other = TempDir::new().unwrap();
++        let original = other.path().join("elsewhere.md");
++        fs::write(&original, "# other").unwrap();
++        fs::hard_link(original, root.path().join("alias.md")).unwrap();
++        let notes = select(root.path());
++        assert!(matches!(notes.read_markdown("alias.md"), Err(ReadError::Io(_))));
++        assert!(notes.list_notes().unwrap().items.is_empty());
++    }
++
++    #[cfg(unix)]
++    #[test]
++    fn does_not_follow_links_inside_or_outside_root() {
++        use std::os::unix::fs::symlink;
++        let root = TempDir::new().unwrap();
++        let outside = TempDir::new().unwrap();
++        fs::write(root.path().join("ordinary.md"), "# safe").unwrap();
++        fs::write(outside.path().join("elsewhere.md"), "# other").unwrap();
++        symlink("ordinary.md", root.path().join("same-root.md")).unwrap();
++        symlink(outside.path(), root.path().join("elsewhere")).unwrap();
++        let notes = select(root.path());
++        assert_eq!(notes.read_markdown("ordinary.md").unwrap(), "# safe");
++        assert!(matches!(notes.read_markdown("same-root.md"), Err(ReadError::Io(_))));
++        assert!(matches!(notes.read_markdown("elsewhere/elsewhere.md"), Err(ReadError::Io(_))));
++        let names: Vec<_> = notes.list_notes().unwrap().items.into_iter().map(|n| n.label).collect();
++        assert_eq!(names, ["ordinary.md"]);
++    }
++    #[cfg(windows)]
++    #[test]
++    fn refuses_junctions_even_for_a_markdown_file() {
++        let root = TempDir::new().unwrap();
++        let other = TempDir::new().unwrap();
++        fs::write(other.path().join("elsewhere.md"), "# other").unwrap();
++        let link = root.path().join("junction");
++        let status = std::process::Command::new("powershell.exe")
++            .args(["-NoProfile", "-NonInteractive", "-Command",
++                "$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path $env:TROB_TEST_LINK -Target $env:TROB_TEST_TARGET | Out-Null"])
++            .env("TROB_TEST_LINK", &link)
++            .env("TROB_TEST_TARGET", other.path())
++            .status().unwrap();
++        assert!(status.success(), "could not create the synthetic junction");
++        let notes = select(root.path());
++        assert!(matches!(notes.read_markdown("junction/elsewhere.md"), Err(ReadError::Io(_))));
++        assert!(notes.list_notes().unwrap().items.is_empty());
++    }
++}
+diff --git a/crates/trobsidian-vault/src/grant.rs b/crates/trobsidian-vault/src/grant.rs
+new file mode 100644
+index 0000000..06f5931
+--- /dev/null
++++ b/crates/trobsidian-vault/src/grant.rs
+@@ -0,0 +1,150 @@
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct WorkerId(pub u64);
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct PickerTicket(WorkerId, u64);
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct ReadTicket(WorkerId, u64);
++
++impl ReadTicket {
++    pub fn token(self) -> String { format!("{:x}-{:x}", self.0.0, self.1) }
++}
++
++pub struct VaultGrant<Root> {
++    owner: WorkerId,
++    serial: u64,
++    picker: Option<u64>,
++    grant: Option<(u64, Root)>,
++}
++
++impl<Root> VaultGrant<Root> {
++    pub fn new(owner: WorkerId) -> Self {
++        Self { owner, serial: 0, picker: None, grant: None }
++    }
++
++    /// Called by the host after a visible action, not by a generic worker event.
++    pub fn begin_picker(&mut self, owner: WorkerId) -> Option<PickerTicket> {
++        if owner != self.owner {
++            return None;
++        }
++        self.serial = self.serial.checked_add(1)?;
++        self.picker = Some(self.serial);
++        Some(PickerTicket(owner, self.serial))
++    }
++
++    /// The host validates the folder before passing it. None is Cancel.
++    /// True acknowledges the active dialog, and does not imply a new grant.
++    pub fn complete_picker(&mut self, ticket: PickerTicket, root: Option<Root>) -> bool {
++        if ticket.0 != self.owner || self.picker != Some(ticket.1) {
++            return false;
++        }
++        self.picker = None;
++        if let Some(root) = root {
++            self.grant = Some((ticket.1, root));
++        }
++        true
++    }
++
++    pub fn begin_read(&self, owner: WorkerId) -> Option<(ReadTicket, &Root)> {
++        if owner != self.owner {
++            return None;
++        }
++        let (generation, root) = self.grant.as_ref()?;
++        Some((ReadTicket(owner, *generation), root))
++    }
++
++    pub fn may_deliver(&self, ticket: ReadTicket) -> bool {
++        self.begin_read(ticket.0).is_some_and(|(current, _)| ticket == current)
++    }
++
++    pub fn revoke(&mut self) {
++        self.picker = None;
++        self.grant = None;
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    const W: WorkerId = WorkerId(8);
++
++    #[test]
++    fn read_only_after_the_right_worker_has_a_chosen_folder() {
++        let mut grant = VaultGrant::new(W);
++        assert!(grant.begin_read(W).is_none());
++        assert!(grant.begin_picker(WorkerId(9)).is_none());
++        let ticket = grant.begin_picker(W).unwrap();
++        assert!(grant.complete_picker(ticket, Some("A")));
++        assert!(grant.begin_read(WorkerId(9)).is_none());
++        assert_eq!(grant.begin_read(W).unwrap().1, &"A");
++    }
++
++    #[test]
++    fn cancellation_keeps_current_folder_and_valid_reads() {
++        let mut grant = VaultGrant::new(W);
++        let first = grant.begin_picker(W).unwrap();
++        assert!(grant.complete_picker(first, Some("A")));
++        let (before, _) = grant.begin_read(W).unwrap();
++        let second = grant.begin_picker(W).unwrap();
++        assert!(grant.complete_picker(second, None));
++        assert_eq!(grant.begin_read(W).unwrap().1, &"A");
++        assert!(grant.may_deliver(before));
++    }
++
++    #[test]
++    fn folder_change_invalidates_pending_reads_but_not_current_reads_until_confirmed() {
++        let mut grant = VaultGrant::new(W);
++        let first = grant.begin_picker(W).unwrap();
++        grant.complete_picker(first, Some("A"));
++        let (old, _) = grant.begin_read(W).unwrap();
++        let second = grant.begin_picker(W).unwrap();
++        assert!(grant.may_deliver(old));
++        assert!(grant.complete_picker(second, Some("B")));
++        assert!(!grant.may_deliver(old));
++        let (current, root) = grant.begin_read(W).unwrap();
++        assert_eq!(root, &"B");
++        assert!(grant.may_deliver(current));
++    }
++
++    #[test]
++    fn stale_picker_reply_cannot_override_newer_choice() {
++        let mut grant = VaultGrant::new(W);
++        let old = grant.begin_picker(W).unwrap();
++        let current = grant.begin_picker(W).unwrap();
++        assert!(!grant.complete_picker(old, Some("A")));
++        assert!(grant.complete_picker(current, Some("B")));
++        assert!(!grant.complete_picker(current, Some("A")));
++        assert_eq!(grant.begin_read(W).unwrap().1, &"B");
++    }
++
++    #[test]
++    fn revocation_blocks_pending_reads_and_pending_picker_replies() {
++        let mut grant = VaultGrant::new(W);
++        let first = grant.begin_picker(W).unwrap();
++        grant.complete_picker(first, Some("A"));
++        let (read, _) = grant.begin_read(W).unwrap();
++        let picker = grant.begin_picker(W).unwrap();
++        grant.revoke();
++        assert!(!grant.may_deliver(read));
++        assert!(!grant.complete_picker(picker, Some("B")));
++        assert!(grant.begin_read(W).is_none());
++        let new = grant.begin_picker(W).unwrap();
++        assert!(grant.complete_picker(new, Some("C")));
++        assert!(!grant.may_deliver(read));
++    }
++
++    #[test]
++    fn worker_restart_cannot_inherit_or_accept_tickets_from_a_previous_worker() {
++        let mut first = VaultGrant::new(W);
++        let choose = first.begin_picker(W).unwrap();
++        first.complete_picker(choose, Some("A"));
++        let (old_read, _) = first.begin_read(W).unwrap();
++        let delayed = first.begin_picker(W).unwrap();
++        let new_id = WorkerId(9);
++        let mut replacement = VaultGrant::new(new_id);
++        assert!(replacement.begin_read(new_id).is_none());
++        assert!(!replacement.may_deliver(old_read));
++        assert!(!replacement.complete_picker(delayed, Some("A")));
++    }
++}
+diff --git a/crates/trobsidian-vault/src/lib.rs b/crates/trobsidian-vault/src/lib.rs
+new file mode 100644
+index 0000000..ceac247
+--- /dev/null
++++ b/crates/trobsidian-vault/src/lib.rs
+@@ -0,0 +1,202 @@
++mod files;
++mod grant;
++use files::{ReadError, VaultRead};
++pub use grant::PickerTicket;
++use grant::{ReadTicket, VaultGrant, WorkerId};
++use serde_json::{Value,json};
++use std::io;
++use std::path::Path;
++use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
++
++struct Mount {
++    label: String,
++    reader: VaultRead,
++}
++
++/// One slot per loaded, opted-in worker. The widget and RPC share only this capability.
++pub struct Slot {
++    owner: WorkerId,
++    grant: Mutex<VaultGrant<Arc<Mount>>>,
++}
++
++impl Slot {
++    pub fn new() -> Self {
++        static NEXT: AtomicU64 = AtomicU64::new(1);
++        let id = NEXT.try_update(Ordering::Relaxed,Ordering::Relaxed,|n| n.checked_add(1))
++            .expect("vault worker id exhausted");
++        let owner = WorkerId(id);
++        Self { owner, grant: Mutex::new(VaultGrant::new(owner)) }
++    }
++
++    pub fn id(&self) -> u64 { self.owner.0 }
++
++    pub fn begin_picker(&self) -> Option<PickerTicket> {
++        self.grant.lock().ok()?.begin_picker(self.owner)
++    }
++
++    fn complete_picker(&self, ticket: PickerTicket, mount: Option<Mount>) -> bool {
++        self.grant.lock().is_ok_and(|mut grant| grant.complete_picker(ticket,mount.map(Arc::new)))
++    }
++
++    pub fn cancel_picker(&self, ticket: PickerTicket) {
++        self.complete_picker(ticket, None);
++    }
++
++    pub fn pick_folder(&self, ticket: PickerTicket, path: &Path) -> io::Result<bool> {
++        let picked = local_mount(path);
++        if picked.is_err() { self.cancel_picker(ticket); }
++        picked.map(|mount| self.complete_picker(ticket, Some(mount)))
++    }
++
++    pub fn revoke(&self) {
++        if let Ok(mut scope) = self.grant.lock() { scope.revoke(); }
++    }
++
++    fn current(&self) -> Option<(ReadTicket, Arc<Mount>)> {
++        let guard = self.grant.lock().ok()?;
++        guard.begin_read(self.owner).map(|(ticket, root)| (ticket, Arc::clone(root)))
++    }
++
++    pub fn generation(&self) -> String {
++        self.current().map(|(ticket,_)| ticket.token()).unwrap_or_default()
++    }
++
++    pub fn accepts_panel(&self, tree: &Value) -> bool {
++        tree["workspace_generation"].as_str().is_some_and(|tag| tag == self.generation())
++    }
++
++    pub fn status(&self) -> Value {
++        match self.current() {
++            Some((ticket, root)) => json!({"available":true,"grant":ticket.token(),"label":root.label}),
++            None => json!({"available":true,"grant":null}),
++        }
++    }
++
++    pub fn rpc(&self, method: &str, params: &Value) -> Result<Value,String> {
++        if method=="vault_status" { return Ok(self.status()); }
++        let (ticket, root) = self.current().ok_or("No selected vault")?;
++        if params["grant"].as_str()!=Some(ticket.token().as_str()) {
++            return Err("The vault selection changed".into());
++        }
++        let reply = match method {
++            "list_vault_notes" => {
++                let tree = root.reader.list_notes().map_err(|_| "Could not read the vault tree")?;
++                let mut wire = serde_json::to_value(tree).map_err(|_| "Could not encode the vault tree")?;
++                wire["workspace_split"] = Value::Bool(true);
++                wire
++            }
++            "read_vault_note" => {
++                let path = params["path"].as_str().ok_or("A relative Markdown path is required")?;
++                let source = root.reader.read_markdown(path).map_err(|error| match error {
++                    ReadError::InvalidPath => "A relative Markdown path is required",
++                    ReadError::TooLarge => "The Markdown note exceeds the byte limit",
++                    ReadError::InvalidUtf8 => "The note is not valid UTF-8",
++                    ReadError::Io(error) if error.kind()==io::ErrorKind::NotFound => "Note not found",
++                    ReadError::Io(_) => "Could not read the note",
++                })?;
++                Value::String(source)
++            }
++            _ => return Err("Unsupported vault operation".into()),
++        };
++        if !self.grant.lock().is_ok_and(|scope| scope.may_deliver(ticket)) {
++            return Err("The vault selection changed".into());
++        }
++        Ok(reply)
++    }
++
++    #[cfg(test)]
++    fn mount_for_test(&self, path: &Path) {
++        use cap_std::{ambient_authority, fs::Dir};
++        let root = Dir::open_ambient_dir(path,ambient_authority()).unwrap();
++        let ticket = self.begin_picker().unwrap();
++        let label = path.file_name().unwrap().to_string_lossy().to_string();
++        assert!(self.complete_picker(ticket,Some(Mount{label,reader:VaultRead::from_selected_directory(root)})));
++    }
++}
++
++#[cfg(windows)]
++fn local_mount(path: &Path) -> io::Result<Mount> {
++    use cap_std::{ambient_authority, fs::Dir};
++    use std::path::{Component, Prefix};
++    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
++    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "Select a folder on a local fixed drive");
++    let mut parts = path.components();
++    let drive = match parts.next() {
++        Some(Component::Prefix(prefix)) => match prefix.kind() {
++            Prefix::Disk(letter) if letter.is_ascii_alphabetic() => letter,
++            _ => return Err(invalid()),
++        },
++        _ => return Err(invalid()),
++    };
++    if parts.next()!=Some(Component::RootDir) { return Err(invalid()); }
++    let path_parts = parts.map(|part| match part {
++        Component::Normal(name) => name.to_str().filter(|n| !n.contains([':', '*', '?', '"', '<', '>', '|']) && !n.ends_with(['.',' '])).ok_or_else(invalid),
++        _ => Err(invalid()),
++    }).collect::<io::Result<Vec<_>>>()?;
++    let label = path_parts.last().ok_or_else(invalid)?.to_string();
++    let raw = [drive as u16, ':' as u16, 92, 0];
++    const DRIVE_FIXED: u32 = 3;
++    // The UTF-16 drive root is NUL-terminated and lives through the call.
++    if unsafe { GetDriveTypeW(raw.as_ptr()) } != DRIVE_FIXED { return Err(invalid()); }
++    let mut root = Dir::open_ambient_dir(format!("{}:\\",drive as char),ambient_authority())?;
++    for part in path_parts { root = files::open_child_directory(&root,part)?; }
++    Ok(Mount {label, reader:VaultRead::from_selected_directory(root)})
++}
++
++#[cfg(not(windows))]
++fn local_mount(_path: &Path) -> io::Result<Mount> {
++    Err(io::Error::new(io::ErrorKind::Unsupported,"The native vault picker preview is Windows-only"))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::fs;
++    use tempfile::TempDir;
++
++    #[test]
++    fn host_session_rejects_stale_requests_and_rendered_panels_after_switch() {
++        let a = TempDir::new().unwrap();
++        let b = TempDir::new().unwrap();
++        fs::write(a.path().join("note.md"), "# A").unwrap();
++        fs::write(b.path().join("note.md"), "# B").unwrap();
++        let slot = Slot::new();
++        assert_eq!(slot.status(),json!({"available":true,"grant":null}));
++        assert!(slot.rpc("read_vault_note",&json!({"grant":"initial","path":"note.md"})).is_err());
++        slot.mount_for_test(a.path());
++        let grant = |slot: &Slot| slot.status()["grant"].as_str().unwrap().to_owned();
++        let old = grant(&slot);
++        let old_tree = json!({"workspace_generation":old});
++        assert!(slot.accepts_panel(&old_tree));
++        assert_eq!(slot.rpc("read_vault_note",&json!({"grant":old,"path":"note.md"})).unwrap(),"# A");
++        let list = slot.rpc("list_vault_notes",&json!({"grant":old})).unwrap();
++        assert_eq!(list["items"][0]["id"], "n:note.md");
++        assert_eq!(list["workspace_split"], true);
++        slot.mount_for_test(b.path());
++        assert!(!slot.accepts_panel(&old_tree));
++        assert!(slot.rpc("read_vault_note",&json!({"grant":old,"path":"note.md"})).is_err());
++        let new = grant(&slot);
++        assert_ne!(old,new);
++        assert_eq!(slot.rpc("read_vault_note",&json!({"grant":new,"path":"note.md"})).unwrap(),"# B");
++        slot.revoke();
++        assert!(!slot.accepts_panel(&json!({"workspace_generation":new})));
++        assert!(slot.accepts_panel(&json!({"workspace_generation":""})));
++    }
++    #[cfg(windows)]
++    #[test]
++    fn native_picker_path_mounts_local_folder_and_keeps_previous_grant_on_failure() {
++        let local = TempDir::new().unwrap();
++        fs::write(local.path().join("note.md"), "# selected").unwrap();
++        let slot = Slot::new();
++        let ticket = slot.begin_picker().unwrap();
++        assert!(slot.pick_folder(ticket, local.path()).unwrap());
++        let status = slot.status();
++        assert_eq!(status["label"],local.path().file_name().unwrap().to_string_lossy().as_ref());
++        assert_eq!(slot.rpc("read_vault_note",&json!({"grant":status["grant"],"path":"note.md"})).unwrap(),"# selected");
++        for bad in [r"relative", r"C:", r"C:\", r"C:\a\..\b", r"\\192.0.2.1\share", r"\\?\C:\example"] {
++            let ticket = slot.begin_picker().unwrap();
++            assert!(slot.pick_folder(ticket, Path::new(bad)).is_err(),"{bad}");
++            assert_eq!(slot.status(),status);
++        }
++    }
++}
+diff --git a/crates/trobsidian-vault/src/tree.rs b/crates/trobsidian-vault/src/tree.rs
+new file mode 100644
+index 0000000..ee98327
+--- /dev/null
++++ b/crates/trobsidian-vault/src/tree.rs
+@@ -0,0 +1,180 @@
++use super::{MAX_NOTE_PATH_BYTES, MAX_VAULT_DEPTH, VaultRead, markdown_name, open_child_directory,
++    open_note_handle, valid_segment};
++use cap_std::fs::Dir;
++use serde::Serialize;
++use std::io;
++
++pub const MAX_TREE_ENTRIES: usize = 512;
++pub const MAX_TREE_JSON_BYTES: usize = 128 * 1024;
++
++#[derive(Debug, Serialize)]
++pub struct NoteTree {
++    pub items: Vec<NoteTreeItem>,
++    pub partial: bool,
++}
++
++#[derive(Debug, Serialize)]
++pub struct NoteTreeItem {
++    pub id: String,
++    pub label: String,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    pub children: Option<Vec<NoteTreeItem>>,
++}
++
++impl VaultRead {
++    pub fn list_notes(&self) -> io::Result<NoteTree> {
++        let mut budget = Budget {
++            entries_left: MAX_TREE_ENTRIES,
++            wire_left: MAX_TREE_JSON_BYTES - 64,
++            partial: false,
++        };
++        let items = walk(&self.0, "", 0, &mut budget)?;
++        Ok(NoteTree { items, partial: budget.partial })
++    }
++}
++
++struct Budget {
++    entries_left: usize,
++    wire_left: usize,
++    partial: bool,
++}
++
++fn walk(dir: &Dir, prefix: &str, depth: usize, budget: &mut Budget) -> io::Result<Vec<NoteTreeItem>> {
++    let mut candidates = Vec::new();
++    for entry in dir.entries()? {
++        if budget.entries_left == 0 || budget.wire_left <= 64 {
++            budget.partial = true;
++            break;
++        }
++        budget.entries_left -= 1;
++        let Ok(entry) = entry else { budget.partial = true; continue };
++        let Ok(name) = entry.file_name().into_string() else { continue };
++        if !valid_segment(&name) {
++            continue;
++        }
++        let Ok(kind) = entry.file_type() else { budget.partial = true; continue };
++        if kind.is_symlink() || !(kind.is_dir() || kind.is_file() && markdown_name(&name)) {
++            continue;
++        }
++        candidates.push((!kind.is_dir(), name.to_lowercase(), name));
++    }
++    candidates.sort_unstable();
++    let mut items = Vec::new();
++    for (is_file, _, name) in candidates {
++        let relative = format!("{prefix}{name}");
++        // Names exclude characters that require JSON escaping. This leaves 64 bytes
++        // per entry for brackets, keys, id prefix, whitespace-free punctuation, etc.
++        let charge = relative.len() + name.len() + 64;
++        if relative.len() > MAX_NOTE_PATH_BYTES || charge > budget.wire_left
++            || (!is_file && depth == MAX_VAULT_DEPTH)
++        {
++            budget.partial = true;
++            continue;
++        }
++        if is_file {
++            match open_note_handle(dir, &name) {
++                Ok(_) => {}
++                Err(e) if e.kind() == io::ErrorKind::InvalidInput => continue,
++                Err(_) => { budget.partial = true; continue; }
++            }
++            budget.wire_left -= charge;
++            items.push(NoteTreeItem { id: format!("n:{relative}"), label: name, children: None });
++        } else {
++            let child = match open_child_directory(dir, &name) {
++                Ok(child) => child,
++                Err(e) if e.kind() == io::ErrorKind::InvalidInput => continue,
++                Err(_) => { budget.partial = true; continue; }
++            };
++            budget.wire_left -= charge;
++            let children = walk(&child, &format!("{relative}/"), depth + 1, budget)
++                .unwrap_or_else(|_| { budget.partial = true; Vec::new() });
++            items.push(NoteTreeItem { id: format!("d:{relative}"), label: name, children: Some(children) });
++        }
++    }
++    Ok(items)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use super::super::tests::select;
++    use serde_json::json;
++    use std::fs;
++    use tempfile::TempDir;
++
++    #[test]
++    fn tree_uses_selected_folder_and_preserves_exact_relative_paths() {
++        let project = TempDir::new().unwrap();
++        let vault = TempDir::new().unwrap();
++        fs::write(project.path().join("Только проект.md"), "# wrong root").unwrap();
++        for folder in ["Папка А", "Папка Б", "пустая", ".obsidian"] {
++            fs::create_dir(vault.path().join(folder)).unwrap();
++        }
++        for file in ["Папка А/Заметка.MD", "Папка Б/Заметка.MD",
++            "начало.markdown", "image.png", ".obsidian/settings.md", ".private.md"] {
++            fs::write(vault.path().join(file), [0xff]).unwrap();
++        }
++        let notes = select(vault.path());
++        let reply = serde_json::to_value(notes.list_notes().unwrap()).unwrap();
++        assert_eq!(reply, json!({
++            "items": [
++                {"id":"d:Папка А","label":"Папка А","children":[{"id":"n:Папка А/Заметка.MD","label":"Заметка.MD"}]},
++                {"id":"d:Папка Б","label":"Папка Б","children":[{"id":"n:Папка Б/Заметка.MD","label":"Заметка.MD"}]},
++                {"id":"d:пустая","label":"пустая","children":[]},
++                {"id":"n:начало.markdown","label":"начало.markdown"}
++            ],
++            "partial":false,
++        }));
++    }
++
++    #[test]
++    fn tree_stops_at_total_scan_budget_and_marks_partial() {
++        let vault = TempDir::new().unwrap();
++        for i in 0..MAX_TREE_ENTRIES + 6 {
++            fs::write(vault.path().join(format!("{i:04}.md")), "").unwrap();
++        }
++        let tree = select(vault.path()).list_notes().unwrap();
++        assert!(tree.partial);
++        assert!(tree.items.len() > 0 && tree.items.len() <= MAX_TREE_ENTRIES);
++        assert!(tree.items.windows(2).all(|pair| pair[0].label < pair[1].label));
++    }
++
++    #[test]
++    fn tree_uses_shared_depth_limit_and_keeps_discoverable_parent() {
++        let vault = TempDir::new().unwrap();
++        let mut path = vault.path().to_owned();
++        for _ in 0..12 {
++            path.push("д");
++            fs::create_dir(&path).unwrap();
++        }
++        fs::write(path.join("At limit.md"), "").unwrap();
++        let beyond = path.join("more");
++        fs::create_dir(&beyond).unwrap();
++        fs::write(beyond.join("Too deep.md"), "").unwrap();
++        let tree = select(vault.path()).list_notes().unwrap();
++        let wire = serde_json::to_string(&tree).unwrap();
++        assert!(tree.partial);
++        assert!(wire.contains("At limit.md"));
++        assert!(!wire.contains("Too deep.md"));
++    }
++
++    #[test]
++    fn tree_keeps_wire_budget_with_long_unicode_names() {
++        let vault = TempDir::new().unwrap();
++        for i in 0..MAX_TREE_ENTRIES - 2 {
++            fs::write(vault.path().join(format!("{i:04}-{}.md", "ъ".repeat(90))), "").unwrap();
++        }
++        let tree = select(vault.path()).list_notes().unwrap();
++        assert!(tree.partial);
++        assert!(tree.items.len() > 0);
++        assert!(serde_json::to_vec(&tree).unwrap().len() <= MAX_TREE_JSON_BYTES);
++    }
++
++    #[test]
++    fn empty_tree_is_not_partial() {
++        let vault = TempDir::new().unwrap();
++        let tree = select(vault.path()).list_notes().unwrap();
++        assert!(!tree.partial);
++        assert!(tree.items.is_empty());
++    }
++}
+diff --git a/src/app/actions.rs b/src/app/actions.rs
+index 187d437..ef483c2 100644
+--- a/src/app/actions.rs
++++ b/src/app/actions.rs
+@@ -27,6 +27,8 @@ impl TrorApp {
+                     self.settings.show_attached(&mut self.dock, Pane::Project);
+                 }
+             }
++            Action::PickPluginVault(key, owner) => self.pick_plugin_vault(key, owner, now),
++            Action::RevokePluginVault(key) => self.revoke_plugin_vault(key),
+             Action::OpenSecondFolder => {
+                 if let Some(dir) = crate::system::picker::files().pick_folder() {
+                     self.project2.set_root(dir);
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index 3747bca..0f29fc6 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -73,6 +73,8 @@ enum Action {
+     New,
+     Open,
+     OpenFolder,
++    PickPluginVault(u64, u64),
++    RevokePluginVault(u64),
+     OpenSecondFolder,
+     AddHosts,
+     OpenPath(PathBuf),
+diff --git a/src/app/plugins/mod.rs b/src/app/plugins/mod.rs
+index e496f7b..de3fed1 100644
+--- a/src/app/plugins/mod.rs
++++ b/src/app/plugins/mod.rs
+@@ -26,8 +26,9 @@ impl TrorApp {
+         target: Option<usize>,
+     ) {
+         use crate::plugins::wasm::{Job, Snapshot};
+-        let root = self.project.root().map(std::path::Path::to_path_buf);
+-        let doc = target.and_then(|i| self.docs.get(i));
++        let isolated = self.plugins.worker(plugin).is_some_and(|worker| worker.vault().is_some());
++        let root = if isolated { None } else { self.project.root().map(std::path::Path::to_path_buf) };
++        let doc = if isolated { None } else { target.and_then(|i| self.docs.get(i)) };
+         let snap = match doc {
+             Some(doc) => Some(Snapshot {
+                 rope: doc.rope(),
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 11decb8..94ac982 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -534,6 +534,42 @@ impl TrorApp {
+         }
+     }
+ 
++    fn plugin_vault_slot(&self, key: u64) -> Option<(usize, std::sync::Arc<trobsidian_vault::Slot>)> {
++        let panel = self.plugin_panels.get(&key)?;
++        if panel.panel != "notes" { return None; }
++        let worker = self.plugins.worker(panel.plugin)?;
++        Some((panel.plugin, worker.vault()?.clone()))
++    }
++
++    pub(in crate::app) fn pick_plugin_vault(&mut self, key: u64, owner: u64, now: f64) {
++        let pane = Pane::Plugin(key);
++        if !dock::has(&self.dock, pane) && !self.settings.is_detached(pane) { return; }
++        let Some((plugin, slot)) = self.plugin_vault_slot(key) else { return; };
++        if slot.id() != owner { return; }
++        let Some(ticket) = slot.begin_picker() else { return; };
++        let Some(path) = crate::system::picker::files().pick_folder() else {
++            slot.cancel_picker(ticket);
++            return;
++        };
++        match slot.pick_folder(ticket, &path) {
++            Ok(true) => {
++                if let Some(panel) = self.plugin_panels.get_mut(&key) { panel.tree = Value::Null; }
++                let message = json!({"method":"event","params":{"name":"vault_changed","panel":"notes"}});
++                // A vault event doesn't target a native document or its selection.
++                self.plugin_send(plugin, message, None);
++            }
++            Ok(false) => {}
++            Err(_) => self.notify(tf!("Выберите обычную папку на локальном диске", "Choose an ordinary folder on a local drive"), now),
++        }
++    }
++
++    pub(in crate::app) fn revoke_plugin_vault(&mut self, key: u64) {
++        if let Some((_, slot)) = self.plugin_vault_slot(key) {
++            slot.revoke();
++            if let Some(panel) = self.plugin_panels.get_mut(&key) { panel.tree = Value::Null; }
++        }
++    }
++
+     pub(in crate::app) fn plugin_panel_opened(&mut self, key: u64) {
+         if let Some(panel) = self.plugin_panels.get(&key) {
+             let message =
+@@ -576,6 +612,26 @@ impl TrorApp {
+             ui.label(RichText::new(tr!("Плагин этой панели не загружен")).color(pal.subtext));
+             return;
+         };
++        let vault = if panel.panel == "notes" {
++            self.plugins.worker(panel.plugin).and_then(|worker| worker.vault())
++        } else { None };
++        let generation = vault.map(|slot| slot.generation());
++        if let Some(slot) = vault {
++            let label = if generation.as_deref() == Some("") {
++                tf!("Выбрать хранилище…", "Choose vault folder…")
++            } else {
++                tf!("Сменить хранилище…", "Choose another vault folder…")
++            };
++            let button = ui.button(label);
++            trace_tree_probe(ui, "button", "choose_vault_folder", button.rect);
++            if button.clicked() {
++                self.queued.push(Action::PickPluginVault(key, slot.id()));
++            }
++            if !slot.accepts_panel(&panel.tree) {
++                ui.label(tr!("Загрузка…"));
++                return;
++            }
++        }
+         let mut out = Vec::new();
+         if panel.tree["type"] == "chat" {
+             super::chat::show(ui, pal, key, &panel.tree, &self.agent_feed, &mut out);
+@@ -606,7 +662,7 @@ impl TrorApp {
+             });
+         }
+         let (plugin, name) = (panel.plugin, panel.panel.clone());
+-        let target = self.active_target();
++        let target = if generation.is_some() { None } else { self.active_target() };
+         for (mut id, mut value) in out {
+             if id == "secret" {
+                 let key = value["key"].as_str().unwrap_or_default().to_owned();
+@@ -620,7 +676,7 @@ impl TrorApp {
+                     Err(e) => json!({"key": key, "ok": false, "error": e}),
+                 };
+             }
+-            let message = json!({"method": "event", "params": {"name": "panel", "panel": name, "id": id, "value": value}});
++            let message = json!({"method": "event", "params": {"name": "panel", "panel": name, "id": id, "value": value, "grant": generation}});
+             self.plugin_send(plugin, message, target);
+         }
+     }
+@@ -653,6 +709,9 @@ impl TrorApp {
+                 });
+             }
+             Effect::Panel(id, tree) => {
++                if id == "notes" && worker.vault().is_some_and(|slot| !slot.accepts_panel(&tree)) {
++                    return;
++                }
+                 if let Some(panel) = self
+                     .plugin_panels
+                     .get_mut(&dock::plugin_key(&plugin_id, &id))
+diff --git a/src/app/tabs.rs b/src/app/tabs.rs
+index 699280b..a16662e 100644
+--- a/src/app/tabs.rs
++++ b/src/app/tabs.rs
+@@ -714,6 +714,9 @@ impl TabViewer for TrorApp {
+     }
+ 
+     fn on_close(&mut self, tab: &mut Pane) -> egui_stack::tab_viewer::OnCloseResponse {
++        if let Pane::Plugin(key) = *tab {
++            self.queued.push(Action::RevokePluginVault(key));
++        }
+         if let Pane::Doc(id) = *tab {
+             if let Some(index) = self.docs.iter().position(|d| d.id == id) {
+                 if self.docs[index].pinned {
+diff --git a/src/plugins/wasm.rs b/src/plugins/wasm.rs
+index df38ec0..2bacbae 100644
+--- a/src/plugins/wasm.rs
++++ b/src/plugins/wasm.rs
+@@ -231,6 +231,7 @@ fn http(params: &Value, reveal: &dyn Fn(&str) -> String) -> Result<Value, String
+ }
+ 
+ struct Host {
++    vault: Option<std::sync::Arc<trobsidian_vault::Slot>>,
+     snap: Option<Snapshot>,
+     effects: Vec<Effect>,
+     reply: Vec<u8>,
+@@ -551,7 +552,21 @@ fn store() -> crate::remote::Store {
+     crate::remote::Store::load(crate::system::preview_profile::storage_dir().map(|d| d.join("connections.json")))
+ }
+ 
++fn preview_vault_opt_in(manifest: &Manifest) -> bool {
++    cfg!(any(windows, test)) && manifest.id == "trobsidian"
++        && manifest.panels.iter().any(|panel| panel.id == "notes")
++        && manifest.permissions.iter().any(|permission| permission == "independent_vault")
++}
++
+ fn request(host: &mut Host, method: &str, params: &Value) -> Result<Value, String> {
++    if matches!(method, "vault_status" | "list_vault_notes" | "read_vault_note") {
++        return host.vault.as_ref().ok_or("The separate vault API is unavailable")?.rpc(method, params);
++    }
++    if host.vault.is_some() && matches!(method,
++        "list_notes" | "read_file" | "write_file" | "open_file" | "open_folder")
++    {
++        return Err("Use the selected vault, not the editor project".into());
++    }
+     let s = |k: &str| {
+         params
+             .get(k)
+@@ -1072,6 +1087,7 @@ impl Loaded {
+         let engine = engine();
+         let module = Module::new(&engine, bytes).map_err(|e| e.to_string())?;
+         let host = Host {
++            vault: preview_vault_opt_in(&manifest).then(|| std::sync::Arc::new(trobsidian_vault::Slot::new())),
+             snap: None,
+             effects: Vec::new(),
+             reply: Vec::new(),
+@@ -1250,13 +1266,27 @@ pub struct Done {
+ 
+ pub struct Worker {
+     manifest: Manifest,
++    vault: Option<std::sync::Arc<trobsidian_vault::Slot>>,
+     dir: PathBuf,
+     broken: Option<String>,
+     busy: usize,
+     tx: std::sync::mpsc::Sender<Job>,
+ }
+ 
++impl Drop for Worker {
++    fn drop(&mut self) {
++        if let Some(vault) = &self.vault {
++            vault.revoke();
++        }
++    }
++}
++
+ impl Worker {
++    pub fn vault(&self) -> Option<&std::sync::Arc<trobsidian_vault::Slot>> {
++        self.vault.as_ref()
++    }
++
++
+     pub(super) fn spawn(
+         plugin: usize,
+         loaded: Loaded,
+@@ -1266,9 +1296,11 @@ impl Worker {
+         let (tx, rx) = std::sync::mpsc::channel::<Job>();
+         let manifest = loaded.manifest.clone();
+         let dir = loaded.dir.clone();
++        let vault = loaded.store.data().vault.clone();
+         std::thread::spawn(move || loaded.serve(plugin, rx, done, gate));
+         Self {
+             manifest,
++            vault,
+             dir,
+             broken: None,
+             busy: 0,
+@@ -1434,6 +1466,27 @@ pub(super) fn load_enabled(dir: &Path, off: &[String]) -> (Vec<Loaded>, Vec<Stri
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn preview_trobsidian_advertises_separate_vault_without_a_project() {
++        let manifest: Manifest = serde_json::from_value(json!({
++            "id": "trobsidian", "name": "Trobsidian", "version": "0.9.0-dev.7",
++            "permissions": ["fs","independent_vault"], "panels": [{"id":"notes","title":"Trobsidian","dock":"center"}]
++        })).unwrap();
++        let mut loaded = Loaded::from_bytes(manifest, PathBuf::new(), &wat::parse_str(ECHO).unwrap()).unwrap();
++        let host = loaded.store.data_mut();
++        assert_eq!(request(host, "vault_status", &Value::Null).unwrap(), json!({"available":true,"grant":null}));
++        assert!(request(host, "read_vault_note", &json!({"grant":"none","path":"note.md"})).is_err());
++        assert_eq!(request(host, "open_folder", &Value::Null).unwrap_err(), "Use the selected vault, not the editor project");
++        for (id, permission) in [("trobsidian", "fs"), ("another-plugin", "independent_vault")] {
++            let manifest: Manifest = serde_json::from_value(json!({
++                "id": id, "name": id, "permissions": [permission],
++                "panels": [{"id":"notes","title":"Notes","dock":"center"}]
++            })).unwrap();
++            let mut other = Loaded::from_bytes(manifest, PathBuf::new(), &wat::parse_str(ECHO).unwrap()).unwrap();
++            assert!(request(other.store.data_mut(),"vault_status",&Value::Null).is_err());
++        }
++    }
++
+     #[test]
+     fn named_secret_slots_follow_declared_secrets() {
+         let manifest: Manifest = serde_json::from_value(json!({
+@@ -1538,6 +1591,7 @@ mod tests {
+         ]))
+         .unwrap();
+         Host {
++            vault: None,
+             snap: Some(snap),
+             effects: Vec::new(),
+             reply: Vec::new(),

@@ -1,0 +1,122 @@
+name: Trobsidian native independent vault
+on:
+  push:
+    branches: [verify/native-vault]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash build.sh
+      - run: node --test tests/workspace/isolated.test.mjs tests/reference/fixture.test.mjs
+      - name: Package the exact tested plugin
+        run: zip 'Trobsidian for windows 0.9.0-dev.7.zip' plugin.json plugin.wasm vendor/md4c/LICENSE.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: project-tree-plugin-candidate
+          path: 'Trobsidian for windows 0.9.0-dev.7.zip'
+          if-no-files-found: error
+  windows-host:
+    needs: plugin
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Jozef2J/tror
+          ref: 7e1d1c76e7dc260ae9b06bef247e95cefe7f2695
+          path: host
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: project-tree-plugin-candidate
+          path: .baseline
+      - name: Apply the exact host patch on a disposable checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          declare -A normalized=()
+          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch; do
+            patch="$GITHUB_WORKSPACE/.project-note-tree.patch"
+            git show "HEAD:$tracked_patch" > "$patch"
+            states="$(git apply --numstat "$patch")"
+            while IFS=$'\t' read -r added removed path; do
+              if [[ -v 'normalized[$path]' ]]; then continue; fi
+              normalized["$path"]=1
+              if git -C host cat-file -e "HEAD:$path" 2>/dev/null; then
+                git -C host show "HEAD:$path" > "host/$path"
+                want="$(git -C host rev-parse "HEAD:$path")"
+                actual="$(git -C host hash-object --no-filters "$path")"
+                test "$actual" = "$want"
+              fi
+            done <<< "$states"
+            git -C host -c core.autocrlf=false -c core.eol=lf apply --check "$patch"
+            git -C host -c core.autocrlf=false -c core.eol=lf apply "$patch"
+          done
+          git -C host diff --check -- Cargo.toml Cargo.lock
+      - name: Test project notes on the actual Windows filesystem
+        working-directory: host
+        shell: pwsh
+        env:
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked --manifest-path crates/trobsidian-vault/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked preview_trobsidian_advertises_separate_vault_without_a_project
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked plugins::note_tree::tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked workspace_width::tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build the tested Windows host
+        working-directory: host
+        shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          cargo +1.100.1 build --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Open nested notes from the real Windows menu and tree
+        shell: pwsh
+        run: |
+          $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
+          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -NoProject
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $appdata = [Environment]::GetFolderPath('ApplicationData')
+          $disposable = Join-Path $appdata 'trobsidian-for-windows-preview\data'
+          if (Test-Path -LiteralPath $disposable) { Remove-Item -LiteralPath $disposable -Recurse -Force }
+          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-vault-evidence
+          path: |
+            .vault-evidence/
+            .vault-no-project-evidence/
+          include-hidden-files: true
+          if-no-files-found: warn
+      - name: Check both real desktop runs
+        shell: pwsh
+        run: |
+          $gate = Get-Content .vault-evidence/desktop-checks.json -Raw | ConvertFrom-Json
+          $noProject = Get-Content .vault-no-project-evidence/desktop-checks.json -Raw | ConvertFrom-Json
+          foreach ($key in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator','NativeFolderPicker','CancelKeepsNote','SwitchesIndependentFolder','SeparateBytesUnchanged')) {
+            if ($gate.$key -ne $true) { throw "Desktop requirement failed: $key" }
+          }
+          foreach ($key in @('NoProject','SeparateBytesUnchanged','StockProfileUnchanged')) {
+            if ($noProject.$key -ne $true) { throw "No-project requirement failed: $key" }
+          }

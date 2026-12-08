@@ -82,7 +82,7 @@ test('the manifest yields only one direct Plugins menu item and one center pane'
   assert.equal((manifest.commands ?? []).length, 0);
   assert.equal((manifest.settings ?? []).length, 0);
   assert.equal((manifest.events ?? []).length, 0);
-  assert.deepEqual(manifest.permissions, ['fs']);
+  assert.deepEqual(manifest.permissions, ['fs', 'independent_vault']);
   assert.deepEqual(manifest.retired_panels, ['vault']);
   assert.ok(!manifest.panels.some(panel => manifest.retired_panels.includes(panel.id)));
 });

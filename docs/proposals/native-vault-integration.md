@@ -1,0 +1,7 @@
+# Native independent folder, dev.7 test branch
+
+1. Merge no production code: apply the exact preview patches in their workflow order on the pinned original TrorPad revision.
+2. Install the matching dev.7 WASM into the isolated preview profile. The opt-in permission is recognized only for the Trobsidian notes pane. Older packages keep the project-only behavior; the new native picker is Windows-only. In the modern worker, the native editor's data is not provided as a document/project snapshot.
+3. Use the host-owned **Choose vault folder…** button. It opens the native file chooser without replacing the editor’s project. Select a folder on a fixed drive; UNC, device paths, removable/remote drive types and reparse components are excluded. The drive check uses [GetDriveTypeW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getdrivetypew); this does not certify mount behavior for every filesystem.
+4. Cancel preserves the current grant and displayed note. On confirmation, the new root and generation replace the old one; both the read response and rendered panel must still match. Closing the tab or dropping a worker revokes the selection. The root is not persisted.
+5. The CI evidence gate must exercise the actual dialog with no project and again with a dirty PHP buffer, two separate folders, cancellation and an identically named note. No distributable archive is published by this experimental workflow.

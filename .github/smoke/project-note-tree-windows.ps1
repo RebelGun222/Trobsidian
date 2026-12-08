@@ -1,10 +1,12 @@
+param([switch]$NativeVault,[switch]$NoProject)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
   throw 'Desktop smoke runs on a disposable GitHub-hosted runner'
 }
 $root = (Get-Location).Path
-$out = Join-Path $root '.tree-evidence'
-$bin = Join-Path $env:RUNNER_TEMP 'trobsidian-project-tree'
+$evidenceName = if ($NoProject) { '.vault-no-project-evidence' } elseif ($NativeVault) { '.vault-evidence' } else { '.tree-evidence' }
+$out = Join-Path $root $evidenceName
+$bin = Join-Path $env:RUNNER_TEMP ("trobsidian-" + $evidenceName.TrimStart('.'))
 $vault = Join-Path $bin 'База с пробелом'
 New-Item -ItemType Directory -Force $out,$bin | Out-Null
 Start-Transcript -Path (Join-Path $out 'run.txt')
@@ -57,6 +59,19 @@ try {
   $php = Join-Path $vault 'Index.php'
   '<?php echo 42;' | Set-Content -Encoding utf8 $php
   $phpSha = (Get-FileHash $php).Hash
+  $separateB = Join-Path $bin 'Отдельная база Б'
+  $separateC = Join-Path $bin 'Отдельная база В'
+  if ($NativeVault) {
+    node tests/reference/fixture.mjs create $separateB | Set-Content (Join-Path $out 'before-B.json')
+    if ($LASTEXITCODE -ne 0) { throw 'Vault B fixture setup failed' }
+    New-Item -ItemType Directory -Force $separateC | Out-Null
+    '# Отдельная база Б' | Set-Content -Encoding utf8 (Join-Path $separateB 'Версия.md')
+    '# Отдельная база В' | Set-Content -Encoding utf8 (Join-Path $separateC 'Версия.md')
+    '# Только проект' | Set-Content -Encoding utf8 (Join-Path $vault 'Версия.md')
+    $separateBefore = (Profile-Hashes $separateB) + (Profile-Hashes $separateC)
+    $projectProbeHash = (Get-FileHash (Join-Path $vault 'Версия.md')).Hash
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+  }
   if ($manifest.panels.Count -ne 1 -or $manifest.panels[0].id -ne 'notes' -or
       $manifest.panels[0].dock -ne 'center' -or $manifest.commands.Count -or
       $manifest.settings.Count -or $manifest.events.Count) { throw 'Unexpected Plugins menu manifest' }
@@ -74,6 +89,7 @@ public static class Stage0Ui {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,System.Text.StringBuilder buf,int max);
+  public static uint Pid(IntPtr hwnd) { GetWindowThreadProcessId(hwnd,out uint pid); return pid; }
   public static string Title(IntPtr hwnd) { var b=new System.Text.StringBuilder(512);GetWindowText(hwnd,b,b.Capacity);return b.ToString(); }
   public static IntPtr Editor(uint expectedPid) {
     IntPtr result=IntPtr.Zero;
@@ -110,7 +126,12 @@ public static class Stage0Ui {
   [Stage0Ui]::SetProcessDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
   [Stage0Ui]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
 
+  if ($NoProject) {
+    if (!$NativeVault) { throw 'NoProject mode requires NativeVault mode' }
+    $app = Start-Process -FilePath $exe -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
+  } else {
   $app = Start-Process -FilePath $exe -ArgumentList @("`"$vault`"", "`"$php`"", "`"$note`"") -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
+  }
   try {
     $h = [IntPtr]::Zero
     for ($i=0; $i -lt 35; $i++) {
@@ -234,7 +255,89 @@ public static class Stage0Ui {
       Write-Output "One click rendered '$heading' from '$folder' inside Trobsidian."
     }
 
+    function Vault-Dialog([string]$path, [switch]$Cancel) {
+      Click-Probe 'button' 'choose_vault_folder'
+      $dialog = [IntPtr]::Zero
+      for ($i=0; $i -lt 35; $i++) {
+        $front = [Stage0Ui]::GetForegroundWindow()
+        if ($front -ne $h -and [Stage0Ui]::ClassName($front) -eq '#32770' -and [Stage0Ui]::Pid($front) -eq $app.Id) {
+          $dialog = $front
+          break
+        }
+        Start-Sleep -Milliseconds 250
+      }
+      if ($dialog -eq [IntPtr]::Zero) { Capture 'picker-not-found.png'; throw 'Did not find the owned system folder picker' }
+      if ($Cancel) {
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+      } else {
+        [System.Windows.Forms.SendKeys]::SendWait('^l')
+        Write-ClipboardText $path
+        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        Start-Sleep -Milliseconds 950
+        if ([Stage0Ui]::GetForegroundWindow() -ne $dialog) { throw 'Folder picker closed before its Select Folder action' }
+        $element = [System.Windows.Automation.AutomationElement]::FromHandle($dialog)
+        $name = [System.Windows.Automation.PropertyCondition]::new(
+          [System.Windows.Automation.AutomationElement]::NameProperty, 'Select Folder')
+        $byId = [System.Windows.Automation.PropertyCondition]::new(
+          [System.Windows.Automation.AutomationElement]::AutomationIdProperty, '1')
+        $buttonType = [System.Windows.Automation.PropertyCondition]::new(
+          [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+        $button = $element.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $name)
+        if (!$button) {
+          $condition = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.Condition[]]@($byId, $buttonType))
+          $button = $element.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        }
+        if (!$button) { Capture 'picker-confirm-not-found.png'; throw 'System folder picker select button not found' }
+        $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+      }
+      for ($i=0; $i -lt 35; $i++) {
+        if ([Stage0Ui]::GetForegroundWindow() -eq $h) { Start-Sleep -Milliseconds 450; return }
+        Start-Sleep -Milliseconds 250
+      }
+      Capture 'picker-did-not-return.png'
+      throw 'Folder picker did not return to TrorPad'
+    }
+
+    function Reader-Hash($point) {
+      $p = [Stage0Ui+Point]::new()
+      $p.x = $point.X - 32
+      $p.y = $point.Y - 10
+      if (![Stage0Ui]::ClientToScreen($h,[ref]$p)) { throw 'Could not locate the reader' }
+      $img = [Drawing.Bitmap]::new(95,24)
+      $g = [Drawing.Graphics]::FromImage($img)
+      $bytes = [IO.MemoryStream]::new()
+      try {
+        $g.CopyFromScreen($p.x,$p.y,0,0,$img.Size)
+        $img.Save($bytes,[Drawing.Imaging.ImageFormat]::Png)
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes.ToArray()))
+      } finally { $g.Dispose(); $img.Dispose(); $bytes.Dispose() }
+    }
+
     $report = [ordered]@{ PhpDirtyBefore=$false; Bound=$false; NoteA=$false; NoteB=$false; BomCrLf=$false; InvalidEncoding=$false; PhpExactAfter=$false; DiskUnchanged=$false; StockProfileUnchanged=$false; WideSidebar=$false; NarrowNavigator=$false }
+    if ($NativeVault) {
+      $report.NativeFolderPicker = $false
+      $report.CancelKeepsNote = $false
+      $report.SwitchesIndependentFolder = $false
+      $report.SeparateBytesUnchanged = $false
+    }
+    if ($NoProject) {
+      $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
+      try {
+        Click 359 18
+        Click 379 51
+        $null = Read-Probe 'heading' 'Trobsidian'
+        Vault-Dialog $separateB
+        Click-Probe 'leaf' 'n:Версия.md'
+        $null = Read-Probe 'heading' 'Отдельная база Б'
+        Capture 'no-project-vault-open.png'
+        $noProjectReport.NoProject = $true
+        if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
+        $noProjectReport.SeparateBytesUnchanged = $true
+        if ((Profile-Hashes $stock) -cne $stockBefore) { throw 'Changed stock TrorPad profile' }
+        $noProjectReport.StockProfileUnchanged = $true
+      } finally { $noProjectReport | ConvertTo-Json | Set-Content (Join-Path $out 'desktop-checks.json') }
+      return
+    }
     try {
       Click 318 54
       Click 360 133
@@ -250,7 +353,12 @@ public static class Stage0Ui {
       Capture '02-plugins-menu.png'
       Click 379 51
       $null = Read-Probe 'heading' 'Trobsidian'
-      Click-Probe 'button' 'use_project'
+      if ($NativeVault) {
+        Vault-Dialog $separateB
+        $report.NativeFolderPicker = $true
+      } else {
+        Click-Probe 'button' 'use_project'
+      }
       $null = Read-Probe 'branch' 'd:Папка А'
       $null = Read-Probe 'branch' 'd:Папка Б'
       $report.Bound = $true
@@ -297,6 +405,25 @@ public static class Stage0Ui {
       Resize-Editor 960
       $null = Read-Probe 'layout' 'wide' -afterChars $restoring
       $report.NarrowNavigator = $true
+      if ($NativeVault) {
+        Click-Probe 'leaf' 'n:Версия.md'
+        $point = Read-Probe 'heading' 'Отдельная база Б'
+        $signature = Reader-Hash $point
+        Vault-Dialog -Cancel
+        if ((Reader-Hash $point) -cne $signature) { throw 'Cancelling the picker changed the previously visible note' }
+        $report.CancelKeepsNote = $true
+        Capture '12-cancel-keeps-note.png'
+        $beforeSwitch = Log-Size
+        Vault-Dialog $separateC
+        # The old leaf may occupy the same position; reread its latest visible probe.
+        Click-Probe 'leaf' 'n:Версия.md'
+        $null = Read-Probe 'heading' 'Отдельная база В' -afterChars $beforeSwitch
+        Capture '13-switch-vault-same-name.png'
+        $report.SwitchesIndependentFolder = $true
+        if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore -or
+            (Get-FileHash (Join-Path $vault 'Версия.md')).Hash -cne $projectProbeHash) { throw 'Changed project or separate vault bytes' }
+        $report.SeparateBytesUnchanged = $true
+      }
       Click 318 54
       Require-DirtyPhpTitle 'after-tree'
       Click 360 133
