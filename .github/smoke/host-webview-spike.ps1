@@ -7,6 +7,8 @@ New-Item -ItemType Directory -Force $out,$bin | Out-Null
 Start-Transcript -Path (Join-Path $out 'run.txt')
 $auditEnabled = $env:TROB_AUDIT_WFP -eq 'true'
 $auditBackup = $null
+$runtimeBlock = $auditEnabled -and $env:TROB_BLOCK_WFP -eq 'true'
+$runtimeBlockGroup = $null
 try {
   $release = 'https://github.com/Jozef2J/tror/releases/download/v0.54.0'
   $exe = Join-Path $bin 'trorpad.exe'
@@ -122,6 +124,11 @@ public static class Stage0Ui {
   if ($auditEnabled) {
     . (Join-Path $PSScriptRoot 'audit-webview-startup.ps1')
     $auditBackup = Join-Path $env:RUNNER_TEMP ("trobsidian-audit-policy-$PID.csv")
+    if ($runtimeBlock) {
+      $runtimeBlockGroup = 'trobsidian-webview-test-' + [Guid]::NewGuid().ToString('N')
+      $runtimeRules = Set-RuntimeOutboundBlock $runtimeBlockGroup
+      Write-Output "Runner-only outbound block active for $runtimeRules installed Runtime binaries."
+    }
     $auditStart = Start-StartupAudit $auditBackup
     $auditControls = Send-LoopbackControls
   }
@@ -433,6 +440,7 @@ public static class Stage0Ui {
       Start-Sleep -Seconds 8
       $auditEnd = (Get-WinEvent -LogName Security -MaxEvents 1).RecordId
       $audit = Measure-StartupAudit $auditStart $auditEnd $app.Id $auditControls
+      $audit | Add-Member -NotePropertyName RuntimeBlock -NotePropertyValue $runtimeBlock
       $audit | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $out 'startup-network.json')
       Restore-StartupAudit $auditBackup
       $auditBackup = $null
@@ -579,14 +587,18 @@ public static class Stage0Ui {
       throw "Expected one controller keyboard exit each way and native TrorPad focus: forward=$forwardExit backward=$backwardExit"
     }
     if ($auditEnabled) {
-      if (!$audit.HostObserved -or !$audit.RuntimeProcesses -or !$audit.TcpControl -or !$audit.UdpControl) {
-        throw 'Startup trace was not calibrated; see startup-network.json'
+      Assert-StartupAudit $audit $runtimeBlock
+      if ($runtimeBlock) {
+        Write-Output 'Runtime deny test: blocked outbound attempts recorded, with no allowed outbound non-loopback flow observed at startup.'
+      } else {
+        Write-Output 'Calibrated startup trace: no outbound non-loopback event seen for the observed WebView Runtime process tree.'
       }
-      if ($audit.RuntimeOutsideLoopback) { throw 'Observed outbound WebView Runtime event; see startup-network.json' }
-      Write-Output 'Calibrated startup trace: no outbound non-loopback event seen for the observed WebView Runtime process tree.'
     }
   } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }
 } finally {
   try { if ($auditBackup) { Restore-StartupAudit $auditBackup } }
-  finally { Stop-Transcript }
+  finally {
+    try { if ($runtimeBlockGroup) { Remove-RuntimeOutboundBlock $runtimeBlockGroup } }
+    finally { Stop-Transcript }
+  }
 }
