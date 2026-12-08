@@ -161,6 +161,10 @@ public static class Stage0Ui {
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
   [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+  public static bool MoveInside(IntPtr hwnd,int x,int y) {
+    Point p=new Point{x=x,y=y};
+    return GetForegroundWindow()==hwnd && ClientToScreen(hwnd,ref p) && SetCursorPos(p.x,p.y);
+  }
   public static void Click(IntPtr hwnd,int x,int y,int times) {
     Point p=new Point{x=x,y=y};if(!ClientToScreen(hwnd,ref p))throw new Exception("client origin");
     SetCursorPos(p.x,p.y);System.Threading.Thread.Sleep(180);
@@ -304,7 +308,13 @@ public static class Stage0Ui {
     }
 
     function Vault-Dialog([string]$path, [switch]$Cancel) {
-      Click-Probe 'button' 'choose_vault_folder'
+      # A shell modal steals mouse tracking. Re-enter the actual widget from
+      # a different client position even if the previous dialog used that same button.
+      if (![Stage0Ui]::MoveInside($h,7,70)) { throw 'Could not restore the editor mouse position' }
+      Start-Sleep -Milliseconds 300
+      $choice = Read-Probe 'button' 'choose_vault_folder'
+      Write-Output "Opening system folder picker via tracked button at $($choice.X),$($choice.Y); cancel=$Cancel."
+      Click $choice.X $choice.Y
       $dialog = [IntPtr]::Zero
       for ($i=0; $i -lt 35; $i++) {
         $front = [Stage0Ui]::GetForegroundWindow()
