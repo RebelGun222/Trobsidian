@@ -209,6 +209,7 @@ public static class Stage0Ui {
   [Stage0Ui]::SetProcessDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
   [Stage0Ui]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
 
+  $launchTime = Get-Date
   if ($NoProject) {
     if (!$NativeVault) { throw 'NoProject mode requires NativeVault mode' }
     $app = Start-Process -FilePath $exe -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
@@ -216,10 +217,16 @@ public static class Stage0Ui {
   $app = Start-Process -FilePath $exe -ArgumentList @("`"$vault`"", "`"$php`"", "`"$note`"") -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
   }
   try {
+    function Require-EditorProcess([string]$stage) {
+      $app.Refresh()
+      if ($app.HasExited) {
+        $exit = ([int]$app.ExitCode).ToString('X8')
+        throw "TrorPad exited (0x$exit) at $stage"
+      }
+    }
     $h = [IntPtr]::Zero
     for ($i=0; $i -lt 35; $i++) {
-      $app.Refresh()
-      if ($app.HasExited) { throw "TrorPad exited with $($app.ExitCode)" }
+      Require-EditorProcess 'waiting for the initial window'
       $h = [Stage0Ui]::Editor($app.Id)
       if ($h -ne [IntPtr]::Zero) { break }
       Start-Sleep -Seconds 1
@@ -231,7 +238,12 @@ public static class Stage0Ui {
     if ($dpi -ne 96) { throw "Expected actual window DPI 96, got $dpi" }
     function Capture($name, [IntPtr]$window = $h) {
       $r = New-Object Stage0Ui+Rect
-      if (![Stage0Ui]::GetWindowRect($window,[ref]$r)) { throw 'Window not visible' }
+      if (![Stage0Ui]::GetWindowRect($window,[ref]$r)) {
+        Require-EditorProcess "capturing $name"
+        $current = [Stage0Ui]::Editor($app.Id)
+        $foreground = [Stage0Ui]::GetForegroundWindow()
+        throw "Cannot capture $name; target HWND=$window, editor HWND=$current, foreground HWND=$foreground"
+      }
       $left = [Math]::Max($screen.Left,$r.left)
       $top = [Math]::Max($screen.Top,$r.top)
       $width = [Math]::Min($screen.Right,$r.right)-$left
@@ -253,6 +265,7 @@ public static class Stage0Ui {
       Start-Sleep -Milliseconds 450
     }
     function Click($x,$y) {
+      Require-EditorProcess "before click ($x,$y)"
       $client = New-Object Stage0Ui+Rect
       if (![Stage0Ui]::GetClientRect($h,[ref]$client) -or $x -lt 0 -or $y -lt 0 -or
           $x -ge $client.right -or $y -ge $client.bottom) { throw "Point outside test editor client: $x,$y" }
@@ -263,6 +276,7 @@ public static class Stage0Ui {
       $scale = $dpi / 96.0
       [Stage0Ui]::Click($h,[int]($x*$scale),[int]($y*$scale),1)
       Start-Sleep -Milliseconds 650
+      Require-EditorProcess "after click ($x,$y)"
     }
     function Write-ClipboardText($value) {
       [System.Windows.Forms.Clipboard]::SetText($value)
@@ -302,6 +316,7 @@ public static class Stage0Ui {
       $pattern = '\[trob-tree\] {0} {1} (\d+) (\d+)' -f [regex]::Escape($kind),$digest
       $wait = [Diagnostics.Stopwatch]::StartNew()
       do {
+        Require-EditorProcess "waiting for $kind '$key'"
         $raw = [string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)
         if ($afterChars -gt 0) { $raw = $raw.Substring([Math]::Min($afterChars,$raw.Length)) }
         $hits = [regex]::Matches($raw,$pattern)
@@ -556,9 +571,11 @@ public static class Stage0Ui {
       }
       try {
         if ($InstallZip) { Install-ThroughMenu }
+        Write-Output 'Opening Trobsidian from the real Plugins menu.'
         Click 359 18
         Click 379 51
         $null = Read-Probe 'heading' 'Trobsidian'
+        Write-Output 'Trobsidian workspace heading is visible.'
         Vault-Dialog $separateB
         Click-Probe 'leaf' 'n:Версия.md'
         $null = Read-Probe 'heading' 'Отдельная база Б'
@@ -697,6 +714,32 @@ public static class Stage0Ui {
       if ((Profile-Hashes $stock) -cne $stockBefore) { throw 'Preview changed the stock TrorPad profile' }
       $report.StockProfileUnchanged = $true
     } finally { $report | ConvertTo-Json | Set-Content (Join-Path $out 'desktop-checks.json') }
+  } catch {
+    $incident = $_
+    # Keep the original assertion even if a diagnostic API is unavailable.
+    try {
+      $app.Refresh()
+      $state = if ($app.HasExited) { 'exited 0x' + ([int]$app.ExitCode).ToString('X8') } else { 'still running' }
+      $stack = $incident.ScriptStackTrace
+      @("TrorPad test PID: $($app.Id) ($state)", "Failure: $incident", "Stack: $stack") |
+        Set-Content (Join-Path $out 'editor-failure.txt')
+      if ($app.HasExited) {
+        for ($i=0; $i -lt 5; $i++) {
+          # Application events refer only to this synthetic runner's test EXE.
+          $events = @(Get-WinEvent -FilterHashtable @{
+              LogName='Application'; ID=1000,1001; StartTime=$launchTime
+            } -MaxEvents 12 -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'trorpad\.exe' })
+          if ($events.Count) {
+            $events | Select-Object -First 4 TimeCreated,Id,ProviderName,Message |
+              Format-List | Out-File (Join-Path $out 'editor-failure.txt') -Append
+            break
+          }
+          Start-Sleep -Milliseconds 500
+        }
+      }
+      Get-Content (Join-Path $out 'editor-failure.txt')
+    } catch { Write-Output "Additional process diagnostics unavailable: $_" }
+    throw $incident
   } finally {
     if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
     if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }

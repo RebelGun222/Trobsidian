@@ -87,6 +87,7 @@ jobs:
           cargo +1.100.1 test --locked note_tree_row_tests:: -- --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build the tested Windows host
+        id: build_host
         working-directory: host
         shell: pwsh
         env:
@@ -108,6 +109,7 @@ jobs:
             if ($check.$flag -ne $true) { throw "Missing native reader check: $flag" }
           }
       - name: Recheck note tree without changing the open TrorPad project
+        if: ${{ always() && steps.build_host.outcome == 'success' }}
         shell: pwsh
         run: |
           $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
