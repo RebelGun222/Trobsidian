@@ -340,6 +340,41 @@ public static class Stage0Ui {
       Capture ("failed-native-title-" + $stage + ".png")
       throw "Expected '$expected' at ${stage}; found '$title'"
     }
+    function Get-ShortcutState {
+      $app.Refresh()
+      if ($app.HasExited) { throw 'Editor exited during shortcut probe' }
+      return [pscustomobject]@{
+        Foreground=[Stage0Ui]::GetForegroundWindow()
+        Title=[Stage0Ui]::Title($h)
+        PhpHash=(Get-FileHash -LiteralPath $php -Algorithm SHA256).Hash
+        Created=(Count-State 'created')
+        Closed=(Count-State 'closed')
+        Hidden=(Count-State 'hidden')
+        Served=(Count-State 'served embedded HTML')
+      }
+    }
+    function Assert-ShortcutState($before,$after,$stage) {
+      foreach ($property in @('Foreground','Title','PhpHash','Created','Closed','Hidden','Served')) {
+        if ($before.$property -cne $after.$property) {
+          throw "Shortcut ${stage} changed ${property}: $($before.$property) -> $($after.$property)"
+        }
+      }
+    }
+    function Require-IsolatedShortcut($stage,$keys) {
+      Require-WebFocus ("before-"+$stage) 'input'
+      $before = Get-ShortcutState
+      if ($before.Foreground -ne $h -or $before.PhpHash -cne $phpSha -or
+          $before.Title -cne '● Index.php — TrorPad') {
+        throw "Shortcut ${stage} requires the editor in foreground with dirty PHP and original disk bytes"
+      }
+      [System.Windows.Forms.SendKeys]::SendWait($keys)
+      Start-Sleep -Milliseconds 500
+      Capture ("shortcut-after-"+$stage+".png")
+      Assert-ShortcutState $before (Get-ShortcutState) $stage
+      Require-WebFocus ("after-"+$stage) 'input'
+      Require-FocusedText 'Проверка панели' ("after-"+$stage) -Exact
+      Write-Output "Shortcut ${stage}: embedded focus, text and PHP disk hash retained; no close or reload."
+    }
     function Invoke-ResizeProbe($width,$height) {
       $smallImage = "resize-${width}x${height}.png"
       $wide = Last-SurfaceBounds
@@ -471,6 +506,8 @@ public static class Stage0Ui {
     Require-PaintedSurface '06-returns-to-child.png'
     Click 500 254
     Require-FocusedText 'Проверка панели' 'embedded-return' -Exact
+    Require-IsolatedShortcut 'ctrl-s' '^s'
+    Require-IsolatedShortcut 'ctrl-w' '^w'
     Invoke-ResizeProbe 760 560
     Click 500 254
     Require-FocusedText 'Проверка панели' 'embedded-resized' -Exact
