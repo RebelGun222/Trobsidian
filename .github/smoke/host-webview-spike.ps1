@@ -76,6 +76,65 @@ public static class Stage0Ui {
     var info=new GuiThreadInfo { size=(uint)Marshal.SizeOf<GuiThreadInfo>() };
     return GetForegroundWindow()==expected && GetGUIThreadInfo(0,ref info) && info.focus==expected;
   }
+  [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint threadId);
+  [DllImport("user32.dll")] static extern int GetKeyboardLayoutList(int count, [Out] IntPtr[] layouts);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr LoadKeyboardLayout(string name, uint flags);
+  [DllImport("user32.dll",SetLastError=true)] static extern bool PostMessage(IntPtr hwnd,uint msg,UIntPtr wParam,IntPtr lParam);
+  static IntPtr FocusInside(IntPtr host) {
+    var info=new GuiThreadInfo { size=(uint)Marshal.SizeOf<GuiThreadInfo>() };
+    return GetForegroundWindow()==host && GetGUIThreadInfo(0,ref info) ? info.focus : IntPtr.Zero;
+  }
+  static int LanguageId(IntPtr layout) => (int)(layout.ToInt64() & 0xFFFF);
+  public static int FocusLanguage(IntPtr host) {
+    var hwnd=FocusInside(host);
+    if(hwnd==IntPtr.Zero) return 0;
+    uint thread=GetWindowThreadProcessId(hwnd,out uint process);
+    return thread==0 ? 0 : LanguageId(GetKeyboardLayout(thread));
+  }
+  public static bool RequestLanguage(IntPtr host,string klid,int lang) {
+    var hwnd=FocusInside(host);
+    if(hwnd==IntPtr.Zero) return false;
+    var layouts=new IntPtr[GetKeyboardLayoutList(0,null)];
+    GetKeyboardLayoutList(layouts.Length,layouts);
+    var layout=Array.Find(layouts,l => LanguageId(l)==lang);
+    if(layout==IntPtr.Zero) layout=LoadKeyboardLayout(klid,0);
+    return LanguageId(layout)==lang && PostMessage(hwnd,0x0050,UIntPtr.Zero,layout);
+  }
+  [StructLayout(LayoutKind.Sequential)] struct KeyboardInput {
+    public ushort vk,scan;
+    public uint flags,time;
+    public UIntPtr extra;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct MouseInput {
+    public int dx,dy;
+    public uint data,flags,time;
+    public UIntPtr extra;
+  }
+  [StructLayout(LayoutKind.Explicit)] struct DeviceInput {
+    [FieldOffset(0)] public KeyboardInput keyboard;
+    [FieldOffset(0)] public MouseInput mouse;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct Input {
+    public uint type;
+    public DeviceInput device;
+  }
+  [DllImport("user32.dll",SetLastError=true)] static extern uint SendInput(uint count,Input[] inputs,int size);
+  static Input Scan(ushort code,bool up) {
+    return new Input { type=1,device=new DeviceInput {
+      keyboard=new KeyboardInput { scan=code,flags=up ? 10u : 8u } } };
+  }
+  static void SendScans(IntPtr host,Input[] inputs) {
+    if(FocusInside(host)==IntPtr.Zero) throw new Exception("Editor lost focus before physical key input");
+    if(SendInput((uint)inputs.Length,inputs,Marshal.SizeOf<Input>())!=(uint)inputs.Length)
+      throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+  }
+  public static void TypePhysicalAbc(IntPtr host) {
+    SendScans(host,new Input[]{Scan(0x1e,false),Scan(0x1e,true),Scan(0x30,false),Scan(0x30,true),Scan(0x2e,false),Scan(0x2e,true)});
+  }
+  public static void PhysicalCtrl(IntPtr host,ushort key) {
+    SendScans(host,new Input[]{Scan(0x1d,false),Scan(key,false),Scan(key,true),Scan(0x1d,true)});
+  }
+  public static int InputSize() => Marshal.SizeOf<Input>();
   public delegate bool EnumWindowsProc(IntPtr hwnd,IntPtr data);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback,IntPtr data);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
@@ -355,6 +414,53 @@ public static class Stage0Ui {
       Capture ("failed-native-title-" + $stage + ".png")
       throw "Expected '$expected' at ${stage}; found '$title'"
     }
+    function Switch-ProbeLayout($klid,$lang,$label) {
+      if ([Stage0Ui]::FocusLanguage($h) -ne $lang) {
+        if (![Stage0Ui]::RequestLanguage($h,$klid,$lang)) { throw "Cannot request input layout $label" }
+        for ($i=0; $i -lt 12; $i++) {
+          if ([Stage0Ui]::FocusLanguage($h) -eq $lang) { break }
+          Start-Sleep -Milliseconds 200
+        }
+      }
+      $actual = [Stage0Ui]::FocusLanguage($h)
+      if ($actual -ne $lang) {
+        Capture "layout-failed-$label.png"
+        throw ('Focus layout {0}: expected 0x{1:X4}, got 0x{2:X4}' -f $label,$lang,$actual)
+      }
+      Write-Output ('Focused Windows input layout {0}: 0x{1:X4}' -f $label,$actual)
+    }
+    function Require-PhysicalInput($expected,$label) {
+      Capture "layout-typed-$label.png"
+      [System.Windows.Forms.Clipboard]::SetText('sentinel before physical copy')
+      [Stage0Ui]::PhysicalCtrl($h,0x1e)
+      [Stage0Ui]::PhysicalCtrl($h,0x2e)
+      Start-Sleep -Milliseconds 250
+      $actual = [System.Windows.Forms.Clipboard]::GetText()
+      if ($actual -cne $expected) { throw "Physical input under $label did not match the expected characters" }
+      Write-Output "Physical keys produced expected text under $label."
+    }
+    function Invoke-PhysicalLayoutProbe($original) {
+      if ([Stage0Ui]::InputSize() -ne 40) { throw 'Expected x64 SendInput structure' }
+      Require-WebFocus 'before-layout-switch' 'input'
+      try {
+        Switch-ProbeLayout '00000409' 0x0409 'english'
+        [Stage0Ui]::PhysicalCtrl($h,0x1e)
+        [Stage0Ui]::TypePhysicalAbc($h)
+        Start-Sleep -Milliseconds 250
+        Require-PhysicalInput 'abc' 'english'
+        Switch-ProbeLayout '00000419' 0x0419 'russian'
+        Require-WebFocus 'after-layout-switch-to-russian' 'input'
+        [Stage0Ui]::PhysicalCtrl($h,0x1e)
+        [Stage0Ui]::TypePhysicalAbc($h)
+        Start-Sleep -Milliseconds 250
+        Require-PhysicalInput 'фис' 'russian'
+      } finally {
+        Switch-ProbeLayout '00000409' 0x0409 'restored-english'
+      }
+      [Stage0Ui]::PhysicalCtrl($h,0x1e)
+      Write-ClipboardText $original
+      Require-FocusedText $original 'after-layout-switch' -Exact
+    }
     function Get-ShortcutState {
       $app.Refresh()
       if ($app.HasExited) { throw 'Editor exited during shortcut probe' }
@@ -550,6 +656,8 @@ public static class Stage0Ui {
     Require-FocusedText 'Проверка панели' 'embedded-return' -Exact
     Require-IsolatedShortcut 'ctrl-s' '^s'
     Require-IsolatedShortcut 'ctrl-w' '^w'
+    if ($env:TROB_TEST_LAYOUTS -eq 'true') { Invoke-PhysicalLayoutProbe 'Проверка панели' }
+
     Invoke-ResizeProbe 760 560
     Click 500 254
     Require-FocusedText 'Проверка панели' 'embedded-resized' -Exact
