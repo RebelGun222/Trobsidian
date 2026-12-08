@@ -22,8 +22,9 @@ jobs:
           path: 'Trobsidian for windows 0.9.0-dev.4.zip'
           if-no-files-found: error
   windows-host:
+    needs: plugin
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,23 +35,32 @@ jobs:
           ref: 7e1d1c76e7dc260ae9b06bef247e95cefe7f2695
           path: host
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: project-tree-plugin-candidate
+          path: .baseline
       - name: Apply the exact host patch on a disposable checkout
         shell: bash
         run: |
           set -euo pipefail
-          patch="$GITHUB_WORKSPACE/.project-note-tree.patch"
-          git show HEAD:docs/proposals/project-note-tree.patch > "$patch"
-          states="$(git apply --numstat "$patch")"
-          while IFS=$'\t' read -r added removed path; do
-            if git -C host cat-file -e "HEAD:$path" 2>/dev/null; then
-              git -C host show "HEAD:$path" > "host/$path"
-              want="$(git -C host rev-parse "HEAD:$path")"
-              actual="$(git -C host hash-object --no-filters "$path")"
-              test "$actual" = "$want"
-            fi
-          done <<< "$states"
-          git -C host -c core.autocrlf=false -c core.eol=lf apply --check "$patch"
-          git -C host -c core.autocrlf=false -c core.eol=lf apply "$patch"
+          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch; do
+            patch="$GITHUB_WORKSPACE/.project-note-tree.patch"
+            git show "HEAD:$tracked_patch" > "$patch"
+            states="$(git apply --numstat "$patch")"
+            while IFS=$'\t' read -r added removed path; do
+              if git -C host cat-file -e "HEAD:$path" 2>/dev/null; then
+                git -C host show "HEAD:$path" > "host/$path"
+                want="$(git -C host rev-parse "HEAD:$path")"
+                actual="$(git -C host hash-object --no-filters "$path")"
+                test "$actual" = "$want"
+              fi
+            done <<< "$states"
+            git -C host -c core.autocrlf=false -c core.eol=lf apply --check "$patch"
+            git -C host -c core.autocrlf=false -c core.eol=lf apply "$patch"
+          done
           git -C host diff --exit-code -- Cargo.lock
       - name: Test project notes on the actual Windows filesystem
         working-directory: host
@@ -62,3 +72,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo +1.100.1 test --locked plugins::note_tree::tests:: -- --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build the tested Windows host
+        working-directory: host
+        shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          cargo +1.100.1 build --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Open nested notes from the real Windows menu and tree
+        shell: pwsh
+        run: |
+          $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
+          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-project-tree-evidence
+          path: .tree-evidence/
+          include-hidden-files: true
+          if-no-files-found: warn

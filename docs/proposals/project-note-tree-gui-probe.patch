@@ -1,0 +1,113 @@
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 07c7f72f0b44c7200a22f228473036040585b45f..b11a135413e03bb61c3dbac7c9e6ade35900acdb 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -28,6 +28,34 @@ fn text_of(node: &Value, key: &str) -> String {
+         .to_owned()
+ }
+ 
++// Only present in the disposable GUI smoke checkout, never in the install ZIP.
++fn trace_tree_probe(ui: &Ui, kind: &str, key: &str, rect: egui::Rect) {
++    use sha2::{Digest, Sha256};
++    static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if !*ACTIVE.get_or_init(|| std::env::var("TROR_TREE_SMOKE").as_deref() == Ok("1")) {
++        return;
++    }
++    let clipped = rect.intersect(ui.clip_rect());
++    if !clipped.is_positive() || clipped.width() < 4.0 || clipped.height() < 4.0 {
++        return;
++    }
++    let scale = ui.ctx().pixels_per_point();
++    let at = clipped.center();
++    let (x, y) = ((at.x * scale).round() as i32, (at.y * scale).round() as i32);
++    let id = ui.id().with(("tree-smoke-probe", kind, key));
++    let changed = ui.data_mut(|d| {
++        let changed = d.get_temp::<(i32, i32)>(id) != Some((x, y));
++        if changed {
++            d.insert_temp(id, (x, y));
++        }
++        changed
++    });
++    if changed {
++        let digest: String = Sha256::digest(key.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
++        eprintln!("[trob-tree] {kind} {digest} {x} {y}");
++    }
++}
++
+ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec<(String, Value)>) {
+     let kind = text_of(node, "type");
+     let id = text_of(node, "id");
+@@ -47,11 +75,13 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+             }
+         }
+         "heading" => {
+-            ui.label(
+-                RichText::new(text_of(node, "text"))
++            let title = text_of(node, "text");
++            let response = ui.label(
++                RichText::new(&title)
+                     .size(crate::widgets::TITLE)
+                     .color(pal.text),
+             );
++            trace_tree_probe(ui, "heading", &title, response.rect);
+         }
+         "text" => {
+             let mut text = RichText::new(text_of(node, "text"));
+@@ -82,7 +112,15 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                 .get("primary")
+                 .and_then(Value::as_bool)
+                 .unwrap_or(false);
+-            if dialog_button(ui, pal, &text_of(node, "text"), primary) {
++            let label = text_of(node, "text");
++            let clicked = if id == "use_project" {
++                let button = ui.scope(|ui| dialog_button(ui, pal, &label, primary));
++                trace_tree_probe(ui, "button", &id, button.response.rect);
++                button.inner
++            } else {
++                dialog_button(ui, pal, &label, primary)
++            };
++            if clicked {
+                 out.push((id, Value::Null));
+             }
+         }
+@@ -286,6 +324,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                 items: &mut Value,
+                 selected: &str,
+                 picked: &mut Option<(String, bool)>,
++                trace: bool,
+             ) {
+                 let Some(list) = items.as_array_mut() else {
+                     return;
+@@ -305,9 +344,12 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                                 .default_open(open)
+                                 .show(ui, |ui| {
+                                     if let Some(children) = item.get_mut("children") {
+-                                        branch(ui, pal, salt, children, selected, picked);
++                                        branch(ui, pal, salt, children, selected, picked, trace);
+                                     }
+                                 });
++                        if trace {
++                            trace_tree_probe(ui, "branch", &item_id, header.header_response.rect);
++                        }
+                         if header.header_response.secondary_clicked()
+                             || header.header_response.double_clicked()
+                         {
+@@ -318,6 +360,9 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                             selected == item_id,
+                             label.as_str(),
+                         ));
++                        if trace {
++                            trace_tree_probe(ui, "leaf", &item_id, response.rect);
++                        }
+                         if response.clicked() {
+                             *picked = Some((item_id.clone(), false));
+                         }
+@@ -336,7 +381,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                 .auto_shrink([false, true])
+                 .show(ui, |ui| {
+                     if let Some(items) = node.get_mut("items") {
+-                        branch(ui, pal, salt, items, &selected, &mut picked);
++                        branch(ui, pal, salt, items, &selected, &mut picked, id == "note_tree");
+                     }
+                 });
+             if let Some((item, open)) = picked {
