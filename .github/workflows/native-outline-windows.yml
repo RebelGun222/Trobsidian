@@ -90,6 +90,22 @@ jobs:
         run: |
           cargo +1.100.1 build --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Record the exact 96 DPI inputs for the high-DPI jobs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .dpi-input | Out-Null
+          Copy-Item host/target/debug/trorpad.exe .dpi-input/trorpad.exe
+          (Get-FileHash .dpi-input/trorpad.exe -Algorithm SHA256).Hash | Set-Content .dpi-input/exe-sha256.txt
+          $packages = @(Get-ChildItem .baseline -File -Filter '*.zip')
+          if ($packages.Count -ne 1) { throw 'Expected exactly one candidate ZIP' }
+          (Get-FileHash $packages[0].FullName -Algorithm SHA256).Hash | Set-Content .dpi-input/plugin-sha256.txt
+          $env:GITHUB_SHA | Set-Content .dpi-input/source.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-outline-windows-inputs
+          path: .dpi-input/
+          include-hidden-files: true
+          if-no-files-found: error
       - name: Test real ZIP installation, note history, and outline mouse and keyboard
         shell: pwsh
         run: |
@@ -121,5 +137,67 @@ jobs:
           path: |
             .reader-history-evidence/
             .vault-evidence/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  windows-dpi:
+    needs: [plugin, windows-host]
+    runs-on: windows-2025
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scale: 125
+            dpi: 120
+          - scale: 150
+            dpi: 144
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-outline-windows-inputs
+          path: .dpi-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: project-tree-plugin-candidate
+          path: .baseline
+      - name: Verify the exact 96 DPI host and plugin inputs
+        shell: pwsh
+        run: |
+          if ((Get-Content .dpi-input/source.txt -Raw).Trim() -cne $env:GITHUB_SHA) { throw 'Source commit mismatch' }
+          $exe = Get-FileHash .dpi-input/trorpad.exe -Algorithm SHA256
+          $packages = @(Get-ChildItem .baseline -File -Filter '*.zip')
+          if ($packages.Count -ne 1) { throw 'Expected exactly one candidate ZIP' }
+          $plugin = Get-FileHash $packages[0].FullName -Algorithm SHA256
+          if ($exe.Hash -cne (Get-Content .dpi-input/exe-sha256.txt -Raw).Trim() -or
+              $plugin.Hash -cne (Get-Content .dpi-input/plugin-sha256.txt -Raw).Trim()) {
+            throw 'Test artifact differs from the 96 DPI candidate'
+          }
+      - name: Set and verify actual Windows desktop scale
+        shell: pwsh
+        run: pwsh -NoProfile -STA -File ./.github/smoke/select-windows-scale.ps1 -Scale ${{ matrix.scale }}
+      - name: Verify real installation, reading, history and outline at this DPI
+        shell: pwsh
+        run: |
+          $env:TROB_SPIKE_HOST = Join-Path $PWD '.dpi-input/trorpad.exe'
+          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -NoProject -ReaderHistory -InstallZip -Outline -ExpectedDpi ${{ matrix.dpi }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $check = Get-Content .reader-history-evidence/desktop-checks.json -Raw | ConvertFrom-Json
+          foreach ($flag in @('InstallFromZip','NoProject','EmptyFolderRow','ReaderHistory','ReadBoundary','OutlineWideMouse','OutlineNarrowKeyboard','SeparateBytesUnchanged','StockProfileUnchanged')) {
+            if ($check.$flag -ne $true) { throw "Missing native reader check: $flag" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-outline-scale-${{ matrix.scale }}-evidence
+          path: |
+            .dpi-evidence/
+            .reader-history-evidence/
           include-hidden-files: true
           if-no-files-found: warn

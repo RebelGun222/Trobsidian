@@ -1,4 +1,4 @@
-param([switch]$NativeVault,[switch]$NoProject,[switch]$ReaderHistory,[switch]$InstallZip,[switch]$Outline,[switch]$ActionAudit)
+param([switch]$NativeVault,[switch]$NoProject,[switch]$ReaderHistory,[switch]$InstallZip,[switch]$Outline,[switch]$ActionAudit,[ValidateSet(96,120,144)][int]$ExpectedDpi=96)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
   throw 'Desktop smoke runs on a disposable GitHub-hosted runner'
@@ -243,7 +243,8 @@ public static class Stage0Ui {
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $dpi = [Stage0Ui]::GetDpiForWindow($h)
     Write-Output "Editor $h, class $([Stage0Ui]::ClassName($h)), title $([Stage0Ui]::Title($h)), DPI $dpi, screen $screen"
-    if ($dpi -ne 96) { throw "Expected actual window DPI 96, got $dpi" }
+    if ($dpi -ne $ExpectedDpi) { throw "Expected actual window DPI $ExpectedDpi, got $dpi" }
+    $scale = $dpi / 96.0
     function Capture($name, [IntPtr]$window = $h) {
       $r = New-Object Stage0Ui+Rect
       if (![Stage0Ui]::GetWindowRect($window,[ref]$r)) {
@@ -264,15 +265,33 @@ public static class Stage0Ui {
         $bmp.Save((Join-Path $out $name),[System.Drawing.Imaging.ImageFormat]::Png)
       } finally { $g.Dispose(); $bmp.Dispose() }
     }
+    function Resize-Editor([int]$logicalWidth) {
+      $width = [int][Math]::Round($logicalWidth * $scale)
+      $height = [int][Math]::Min($screen.Height,[Math]::Round(700 * $scale))
+      if ($width -gt $screen.Width -or $height -lt [Math]::Round(580 * $scale)) {
+        throw "Screen is too small for the requested logical window at actual DPI $dpi"
+      }
+      if (![Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,$screen.Left,$screen.Top,$width,$height,4)) {
+        throw "Could not resize the editor window to $width x $height"
+      }
+      Start-Sleep -Milliseconds 750
+      $client = [Stage0Ui+Rect]::new()
+      if (![Stage0Ui]::GetClientRect($h,[ref]$client) -or
+          [Stage0Ui]::GetDpiForWindow($h) -ne $ExpectedDpi -or
+          $client.right -lt $width - [Math]::Round(24 * $scale)) {
+        throw "The hosted window did not achieve the requested size/DPI"
+      }
+      Write-Output "Window at DPI $dpi; requested width $logicalWidth logical, actual client $($client.right)x$($client.bottom) pixels"
+    }
     [Stage0Ui]::SetForegroundWindow($h) | Out-Null
     Start-Sleep -Seconds 2
-    if (![Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,960,700,4)) { throw "Could not size the editor window" }
+    Resize-Editor 960
     Start-Sleep -Seconds 1
     if ([Stage0Ui]::GetForegroundWindow() -ne $h) {
       [Stage0Ui]::Click($h,160,-10,1)
       Start-Sleep -Milliseconds 450
     }
-    function Click($x,$y) {
+    function Click-Physical([int]$x,[int]$y) {
       Require-EditorProcess "before click ($x,$y)"
       $client = New-Object Stage0Ui+Rect
       if (![Stage0Ui]::GetClientRect($h,[ref]$client) -or $x -lt 0 -or $y -lt 0 -or
@@ -281,10 +300,12 @@ public static class Stage0Ui {
         Capture 'editor-not-foreground.png'
         throw "Editor lost foreground before input at $x,$y"
       }
-      $scale = $dpi / 96.0
-      [Stage0Ui]::Click($h,[int]($x*$scale),[int]($y*$scale),1)
+      [Stage0Ui]::Click($h,$x,$y,1)
       Start-Sleep -Milliseconds 650
       Require-EditorProcess "after click ($x,$y)"
+    }
+    function Click([int]$x,[int]$y) {
+      Click-Physical ([int][Math]::Round($x * $scale)) ([int][Math]::Round($y * $scale))
     }
     function Write-ClipboardText($value) {
       [System.Windows.Forms.Clipboard]::SetText($value)
@@ -340,15 +361,9 @@ public static class Stage0Ui {
     function Log-Size {
       return ([string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)).Length
     }
-    function Resize-Editor([int]$width) {
-      if (![Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,$width,700,4)) {
-        throw "Could not resize the editor window to $width"
-      }
-      Start-Sleep -Milliseconds 750
-    }
     function Click-Probe([string]$kind,[string]$key) {
       $p = Read-Probe $kind $key
-      Click $p.X $p.Y
+      Click-Physical $p.X $p.Y
     }
     function Open-Note([string]$folder,[string]$heading,[string]$shot) {
       Click-Probe 'branch' "d:$folder"
@@ -395,7 +410,7 @@ public static class Stage0Ui {
       $confirm = Read-Probe 'install-ui' 'confirm'
       if (Test-Path -LiteralPath $pluginDir) { throw 'Archive was installed before user confirmation' }
       Capture 'install-02-confirmation.png'
-      Click $confirm.X $confirm.Y
+      Click-Physical $confirm.X $confirm.Y
 
       $manifestPath = Join-Path $pluginDir 'plugin.json'
       for ($i=0; $i -lt 30 -and !(Test-Path -LiteralPath $manifestPath); $i++) {
@@ -434,7 +449,7 @@ public static class Stage0Ui {
       Start-Sleep -Milliseconds 300
       $choice = Read-Probe 'button' 'choose_vault_folder'
       Write-Output "Opening system folder picker via tracked button at $($choice.X),$($choice.Y); cancel=$Cancel."
-      Click $choice.X $choice.Y
+      Click-Physical $choice.X $choice.Y
       $dialog = [IntPtr]::Zero
       for ($i=0; $i -lt 35; $i++) {
         $front = [Stage0Ui]::GetForegroundWindow()
@@ -584,6 +599,7 @@ public static class Stage0Ui {
       $narrowLayout = Log-Size
       Resize-Editor 540
       $null = Read-Probe 'layout' 'narrow_reader' -afterChars $narrowLayout
+      Capture 'menu-04-narrow-with-plugin.png'
       $before = Log-Size
       Click-Probe 'button' 'outline_toggle'
       $null = Read-Probe 'outline-entry' '3' -afterChars $before
@@ -628,11 +644,18 @@ public static class Stage0Ui {
       }
       try {
         if ($InstallZip) { Install-ThroughMenu }
+        if ($Outline) {
+          Capture 'menu-01-wide-before-plugin.png'
+          Resize-Editor 540
+          Capture 'menu-02-narrow-before-plugin.png'
+          Resize-Editor 960
+        }
         Write-Output 'Opening Trobsidian from the real Plugins menu.'
         Click 359 18
         Click 379 51
         $null = Read-Probe 'heading' 'Trobsidian'
         Write-Output 'Trobsidian workspace heading is visible.'
+        if ($Outline) { Capture 'menu-03-wide-with-plugin.png' }
         Vault-Dialog $separateB
         Click-Probe 'leaf' 'n:Версия.md'
         $null = Read-Probe 'heading' 'Отдельная база Б'
@@ -648,7 +671,7 @@ public static class Stage0Ui {
           if ((Get-Content (Join-Path $out 'app-stderr.txt') -Raw) -match "\[trob-tree\] leaf $digest ") {
             throw 'Folder without visible Markdown rendered as a note button'
           }
-          Click $folder.X $folder.Y
+          Click-Physical $folder.X $folder.Y
           Capture 'empty-folder-row.png'
           $noProjectReport.EmptyFolderRow = $true
           Test-ReaderHistory
@@ -769,7 +792,7 @@ public static class Stage0Ui {
         $report.NarrowManualReading = $true
       }
       $beforeOpen = Log-Size
-      Click $leaf.X $leaf.Y
+      Click-Physical $leaf.X $leaf.Y
       $null = Read-Probe 'layout' 'narrow_reader' -afterChars $beforeOpen
       $null = Read-Probe 'heading' 'Заметка А' -afterChars $beforeOpen
       Capture '11-narrow-one-click-note.png'
