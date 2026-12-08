@@ -676,6 +676,16 @@ public static class Stage0Ui {
           $noProjectReport.EmptyFolderRow = $true
           Test-ReaderHistory
           $noProjectReport.ReaderHistory = $true
+          $treeWheel = $null
+          if ($ExpectedDpi -eq 144) {
+            # At 150% on the 1440x900 runner the last row is below the
+            # viewport. Use the same wheel navigation a reader would use.
+            $treeWheel = Read-Probe 'leaf' 'n:Версия.md'
+            $beforeTreeScroll = Log-Size
+            if (![Stage0Ui]::Wheel($h,$treeWheel.X,$treeWheel.Y,-960)) { throw 'Could not scroll the file tree' }
+            $null = Read-Probe 'leaf' 'n:Я-превышение.md' -afterChars $beforeTreeScroll
+            Capture 'boundary-00-last-tree-row-visible.png'
+          }
           $boundaryWait = [Diagnostics.Stopwatch]::StartNew()
           Click-Probe 'leaf' 'n:Я-граница.MARKDOWN'
           $null = Read-Probe 'heading' 'Граница 512 КиБ'
@@ -688,6 +698,10 @@ public static class Stage0Ui {
           $null = Read-Probe 'heading' 'Конец граничной заметки' -afterChars $beforeTooLarge
           Capture 'boundary-02-over-limit-preserves-note.png'
           $noProjectReport.ReadBoundary = $true
+          if ($null -ne $treeWheel) {
+            if (![Stage0Ui]::Wheel($h,$treeWheel.X,$treeWheel.Y,960)) { throw 'Could not restore the file tree scroll position' }
+            Start-Sleep -Milliseconds 750
+          }
         }
         if ($Outline) { Test-Outline $noProjectReport }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
