@@ -1,7 +1,16 @@
 diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
-index 957e710..4e15cb7 100644
+index 957e710..1ed35d7 100644
 --- a/src/app/plugins/ui.rs
 +++ b/src/app/plugins/ui.rs
+@@ -121,7 +121,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                 .and_then(Value::as_bool)
+                 .unwrap_or(false);
+             let label = text_of(node, "text");
+-            let clicked = if id == "use_project" {
++            let clicked = if matches!(id.as_str(), "use_project" | "note_back" | "note_forward") {
+                 let button = ui.scope(|ui| dialog_button(ui, pal, &label, primary));
+                 trace_tree_probe(ui, "button", &id, button.response.rect);
+                 button.inner
 @@ -486,6 +486,24 @@ mod reader_scroll_widget_tests {
      }
  }
