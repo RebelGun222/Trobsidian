@@ -1,10 +1,14 @@
+mod tree;
+pub use tree::{MAX_TREE_ENTRIES, MAX_TREE_JSON_BYTES, NoteTree, NoteTreeItem};
 use cap_fs_ext::{DirExt, FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
 #[cfg(unix)]
 use cap_fs_ext::OpenOptionsSyncExt;
-use cap_std::fs::{Dir, Metadata, OpenOptions};
+use cap_std::fs::{Dir, File, Metadata, OpenOptions};
 use std::io::{self, Read};
 
 pub const MAX_NOTE_BYTES: usize = 512 * 1024;
+const MAX_NOTE_PATH_BYTES: usize = 3800;
+const MAX_VAULT_DEPTH: usize = 12;
 
 #[derive(Debug)]
 pub enum ReadError {
@@ -26,28 +30,9 @@ impl VaultRead {
         let (file, parents) = segments.split_last().ok_or(ReadError::InvalidPath)?;
         let mut current = self.0.try_clone().map_err(ReadError::Io)?;
         for part in parents {
-            let metadata = current.symlink_metadata(part).map_err(ReadError::Io)?;
-            if !metadata.is_dir() || is_link(&metadata) {
-                return Err(not_regular());
-            }
-            current = current.open_dir_nofollow(part).map_err(ReadError::Io)?;
-            if is_link(&current.dir_metadata().map_err(ReadError::Io)?) {
-                return Err(not_regular());
-            }
+            current = open_child_directory(&current, part).map_err(ReadError::Io)?;
         }
-        let metadata = current.symlink_metadata(file).map_err(ReadError::Io)?;
-        if !metadata.is_file() || is_link(&metadata) {
-            return Err(not_regular());
-        }
-        let mut options = OpenOptions::new();
-        options.read(true).follow(FollowSymlinks::No);
-        #[cfg(unix)]
-        options.nonblock(true);
-        let opened = current.open_with(file, &options).map_err(ReadError::Io)?;
-        let metadata = opened.metadata().map_err(ReadError::Io)?;
-        if !metadata.is_file() || is_link(&metadata) || metadata.nlink() != 1 {
-            return Err(not_regular());
-        }
+        let (opened, metadata) = open_note_handle(&current, file).map_err(ReadError::Io)?;
         if metadata.len() > MAX_NOTE_BYTES as u64 {
             return Err(ReadError::TooLarge);
         }
@@ -60,8 +45,37 @@ impl VaultRead {
     }
 }
 
-fn not_regular() -> ReadError {
-    ReadError::Io(io::Error::new(io::ErrorKind::InvalidInput, "expected ordinary vault entry"))
+fn not_regular() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, "expected ordinary vault entry")
+}
+
+fn open_child_directory(parent: &Dir, part: &str) -> io::Result<Dir> {
+    let metadata = parent.symlink_metadata(part)?;
+    if !metadata.is_dir() || is_link(&metadata) {
+        return Err(not_regular());
+    }
+    let dir = parent.open_dir_nofollow(part)?;
+    if is_link(&dir.dir_metadata()?) {
+        return Err(not_regular());
+    }
+    Ok(dir)
+}
+
+fn open_note_handle(parent: &Dir, file: &str) -> io::Result<(File, Metadata)> {
+    let metadata = parent.symlink_metadata(file)?;
+    if !metadata.is_file() || is_link(&metadata) {
+        return Err(not_regular());
+    }
+    let mut options = OpenOptions::new();
+    options.read(true).follow(FollowSymlinks::No);
+    #[cfg(unix)]
+    options.nonblock(true);
+    let opened = parent.open_with(file, &options)?;
+    let metadata = opened.metadata()?;
+    if !metadata.is_file() || is_link(&metadata) || metadata.nlink() != 1 {
+        return Err(not_regular());
+    }
+    Ok((opened, metadata))
 }
 
 fn is_link(meta: &Metadata) -> bool {
@@ -98,16 +112,21 @@ fn valid_segment(segment: &str) -> bool {
     })
 }
 
+fn markdown_name(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, ext)| {
+        ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
+    })
+}
+
 fn note_path(path: &str) -> Result<Vec<&str>, ReadError> {
-    if path.len() > 3800 {
+    if path.len() > MAX_NOTE_PATH_BYTES {
         return Err(ReadError::InvalidPath);
     }
     let segments: Vec<_> = path.split('/').collect();
-    if segments.len() > 13 || !segments.iter().all(|part| valid_segment(part)) {
+    if segments.len() > MAX_VAULT_DEPTH + 1 || !segments.iter().all(|part| valid_segment(part)) {
         return Err(ReadError::InvalidPath);
     }
-    let ext = segments.last().and_then(|part| part.rsplit_once('.')).map(|(_, ext)| ext);
-    if !ext.is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")) {
+    if !segments.last().is_some_and(|part| markdown_name(part)) {
         return Err(ReadError::InvalidPath);
     }
     Ok(segments)
@@ -120,7 +139,7 @@ mod tests {
     use std::{fs, path::Path};
     use tempfile::TempDir;
 
-    fn select(path: &Path) -> VaultRead {
+    pub(super) fn select(path: &Path) -> VaultRead {
         VaultRead::from_selected_directory(Dir::open_ambient_dir(path, ambient_authority()).unwrap())
     }
 
@@ -182,6 +201,7 @@ mod tests {
         fs::hard_link(original, root.path().join("alias.md")).unwrap();
         let notes = select(root.path());
         assert!(matches!(notes.read_markdown("alias.md"), Err(ReadError::Io(_))));
+        assert!(notes.list_notes().unwrap().items.is_empty());
     }
 
     #[cfg(unix)]
@@ -198,6 +218,8 @@ mod tests {
         assert_eq!(notes.read_markdown("ordinary.md").unwrap(), "# safe");
         assert!(matches!(notes.read_markdown("same-root.md"), Err(ReadError::Io(_))));
         assert!(matches!(notes.read_markdown("elsewhere/elsewhere.md"), Err(ReadError::Io(_))));
+        let names: Vec<_> = notes.list_notes().unwrap().items.into_iter().map(|n| n.label).collect();
+        assert_eq!(names, ["ordinary.md"]);
     }
     #[cfg(windows)]
     #[test]
@@ -215,5 +237,6 @@ mod tests {
         assert!(status.success(), "could not create the synthetic junction");
         let notes = select(root.path());
         assert!(matches!(notes.read_markdown("junction/elsewhere.md"), Err(ReadError::Io(_))));
+        assert!(notes.list_notes().unwrap().items.is_empty());
     }
 }
