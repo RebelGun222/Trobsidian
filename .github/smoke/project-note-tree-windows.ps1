@@ -705,6 +705,8 @@ public static class Stage0Ui {
       $report.NarrowManualReading = $false
       $report.ProjectReentryKeepsReaderAndDraft = $false
       $report.ProjectCloseReopenKeepsDraft = $false
+      $report.FolderCollapseReopenKeepsReader = $false
+      $report.RepeatedNoteDoesNotDuplicateHistory = $false
     }
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
@@ -857,6 +859,46 @@ public static class Stage0Ui {
         # Modify only the synthetic vault, then restore its original byte snapshot.
         $activeHeading = Read-Probe 'heading' 'Заметка Б'
         $activeSignature = Reader-Hash $activeHeading
+
+        # A is open from the earlier real click and B is the selected note.
+        # A's children occupy space above B. Collapsing must move the B
+        # branch up, and reopening must return it without changing the note.
+        $branchB = Read-Probe 'branch' 'd:Папка Б'
+        $closingA = Log-Size
+        Click-Probe 'branch' 'd:Папка А'
+        $collapsedB = Read-Probe 'branch' 'd:Папка Б' -afterChars $closingA
+        if (($branchB.Y - $collapsedB.Y) -lt 12 -or (Reader-Hash $activeHeading) -cne $activeSignature) {
+          throw 'Collapsing folder A did not hide its child or changed the note'
+        }
+        Capture 'action-A12-01-tree-collapsed.png'
+        $openingA = Log-Size
+        Click-Probe 'branch' 'd:Папка А'
+        $restoredB = Read-Probe 'branch' 'd:Папка Б' -afterChars $openingA
+        if ([Math]::Abs($branchB.Y - $restoredB.Y) -gt 2 -or (Reader-Hash $activeHeading) -cne $activeSignature) {
+          throw 'Reopening folder A did not restore its child or changed the note'
+        }
+        Capture 'action-A12-02-tree-reopened.png'
+        $report.FolderCollapseReopenKeepsReader = $true
+
+        # B is already selected. Repeated clicks may repaint it but may
+        # not add another B entry to the Back/Forward history.
+        Click-Probe 'leaf' 'n:Папка Б/Заметка.md'
+        Click-Probe 'leaf' 'n:Папка Б/Заметка.md'
+        if ((Reader-Hash $activeHeading) -cne $activeSignature) { throw 'Repeated file clicks changed the visible note' }
+        $beforeOneBack = Log-Size
+        Click-Probe 'button' 'note_back'
+        $backOffset = Read-ReaderScroll 'Папка А/Заметка.md' $beforeOneBack
+        if ($backOffset -ne 0) { throw 'One Back action did not restore note A at the top' }
+        Capture 'action-A14-01-one-back-after-repeat.png'
+        $beforeOneForward = Log-Size
+        Click-Probe 'button' 'note_forward'
+        $forwardOffset = Read-ReaderScroll 'Папка Б/Заметка.md' $beforeOneForward
+        if ($forwardOffset -ne 0 -or (Reader-Hash $activeHeading) -cne $activeSignature) {
+          throw 'One Forward action did not restore the same note B'
+        }
+        Capture 'action-A14-02-forward-after-repeat.png'
+        $report.RepeatedNoteDoesNotDuplicateHistory = $true
+
         $added = Join-Path $separateB 'Действие проверки.md'
         $renamed = Join-Path $separateB 'Переименованная проверка.md'
         try {

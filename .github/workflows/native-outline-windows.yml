@@ -127,7 +127,7 @@ jobs:
           pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -ActionAudit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $check = Get-Content .vault-evidence/desktop-checks.json -Raw | ConvertFrom-Json
-          foreach ($flag in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator','NativeFolderPicker','CancelKeepsNote','SwitchesIndependentFolder','SeparateBytesUnchanged','RefreshAfterExternalChanges','NarrowManualReading','ProjectReentryKeepsReaderAndDraft','ProjectCloseReopenKeepsDraft')) {
+          foreach ($flag in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator','NativeFolderPicker','CancelKeepsNote','SwitchesIndependentFolder','SeparateBytesUnchanged','RefreshAfterExternalChanges','NarrowManualReading','ProjectReentryKeepsReaderAndDraft','ProjectCloseReopenKeepsDraft','FolderCollapseReopenKeepsReader','RepeatedNoteDoesNotDuplicateHistory')) {
             if ($check.$flag -ne $true) { throw "Missing native vault check: $flag" }
           }
       - uses: actions/upload-artifact@v4
