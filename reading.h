@@ -192,12 +192,16 @@ static int reading_text(MD_TEXTTYPE type, const MD_CHAR *s, MD_SIZE n, void *use
         }
     } else if(type==MD_TEXT_NORMAL) {
         size_t from=0;
-        for(size_t i=0;i+2<n;i++) if(s[i]=='='&&s[i+1]=='=') {
+        for(size_t i=0;i+2<n;) {
+            const char *eqchar=memchr(s+i,'=',n-i-2);
+            if(!eqchar)break;
+            i=(size_t)(eqchar-s);
+            if(s[i+1]!='='){i++;continue;}
             size_t j=i+3;
             while(j+1<n&&(s[j]!='='||s[j+1]!='=')) j++;
-            if(j+1>=n) break;
-            addn(&r->text,s+from,i-from); addn(&r->text,s+i+2,j-i-2);
-            from=j+2; i=j+1;
+            if(j+1>=n)break;
+            addn(&r->text,s+from,i-from);addn(&r->text,s+i+2,j-i-2);
+            from=i=j+2;
         }
         addn(&r->text,s+from,n-from);
     } else addn(&r->text,s,n);

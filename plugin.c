@@ -4,6 +4,7 @@
  */
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 #include "vendor/md4c/md4c.h"
 #include "vendor/md4c/entity.h"
 #define MARKDOWN_FLAGS (MD_FLAG_NOHTML | MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_TASKLISTS | MD_FLAG_WIKILINKS)

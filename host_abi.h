@@ -20,7 +20,25 @@ static void putc_(B*b,char c){if(b->n+1>=b->cap){b->fail=1;return;}b->s[b->n++]=
 static void addn(B*b,const char*s,size_t n){if(n>=b->cap-b->n){b->fail=1;return;}memcpy(b->s+b->n,s,n);b->n+=n;b->s[b->n]=0;}
 static void add(B*b,const char*s){addn(b,s,len(s));}
 static void number(B*b,unsigned n){char a[16];int i=0;do{a[i++]='0'+n%10;n/=10;}while(n);while(i)putc_(b,a[--i]);}
-static void quote(B*b,const char*s){putc_(b,'"');for(;*s;s++){unsigned char c=*s;if(c=='"'||c=='\\'){putc_(b,'\\');putc_(b,c);}else if(c=='\n')add(b,"\\n");else if(c=='\r')add(b,"\\r");else if(c=='\t')add(b,"\\t");else if(c<32){const char*h="0123456789abcdef";add(b,"\\u00");putc_(b,h[c>>4]);putc_(b,h[c&15]);}else putc_(b,c);}putc_(b,'"');}
+static void quote(B*b,const char*s){
+    putc_(b,'"');
+    while(*s&&!b->fail){
+        const char *from=s;
+        while((unsigned char)*s>=32&&*s!='"'&&*s!='\\')s++;
+        addn(b,from,(size_t)(s-from));
+        if(!*s||b->fail)break;
+        unsigned char c=(unsigned char)*s++;
+        if(c=='"'||c=='\\'){putc_(b,'\\');putc_(b,c);}
+        else if(c=='\n')add(b,"\\n");
+        else if(c=='\r')add(b,"\\r");
+        else if(c=='\t')add(b,"\\t");
+        else{
+            const char*h="0123456789abcdef";
+            add(b,"\\u00");putc_(b,h[c>>4]);putc_(b,h[c&15]);
+        }
+    }
+    putc_(b,'"');
+}
 static const char* endstr(const char*s){if(*s!='"')return s;s++;while(*s&&*s!='"'){if(*s=='\\'&&s[1])s++;s++;}return *s?s+1:s;}
 static const char* endval(const char*s){s=skip(s);if(*s=='"')return endstr(s);if(*s=='{'||*s=='['){int depth=1;s++;while(*s&&depth){if(*s=='"'){s=endstr(s);continue;}if(*s=='{'||*s=='[')depth++;if(*s=='}'||*s==']')depth--;s++;}return s;}while(*s&&!ws(*s)&&*s!=','&&*s!='}'&&*s!=']')s++;return s;}
 static const char* field(const char*s,const char*k){if(!s)return 0;s=skip(s);if(*s++!='{')return 0;while(1){s=skip(s);if(*s!='"')return 0;const char*e=endstr(s);int match=(size_t)(e-s)==len(k)+2;for(size_t i=0;match&&k[i];i++)if(s[i+1]!=k[i])match=0;s=skip(e);if(*s++!=':')return 0;s=skip(s);if(match)return s;s=skip(endval(s));if(*s++!=',')return 0;}}

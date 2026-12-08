@@ -492,3 +492,16 @@ test('512 KiB with repeated escaped LF or CRLF retains the final heading', async
     assert.ok(heading(h.view,title));
   }
 });
+
+test('long emitted paragraphs preserve quotes, backslashes, and inline marks', async () => {
+  const h = await harness({vaultCap:true});
+  const plain = 'word '.repeat(4000);
+  const input = plain + '=="marked"== \\ ☃ followed by ==unclosed';
+  const expected = plain + '"marked" \\ ☃ followed by ==unclosed';
+  h.event('panel_open', {panel:'notes'});
+  h.setVault({grant:'quote-notes',label:'Quote fixture',content:input,
+    listing:{partial:false,workspace_split:true,items:[{id:'n:same.md',label:'same.md'}]}});
+  h.event('vault_changed',{panel:'notes'});
+  h.click('note_tree',{id:'n:same.md',open:false},'notes','quote-notes');
+  assert.ok(nodes(h.view).some(n=>n.type==='text'&&n.text===expected));
+});
