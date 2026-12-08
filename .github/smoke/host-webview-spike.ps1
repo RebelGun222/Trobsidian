@@ -464,15 +464,23 @@ public static class Stage0Ui {
     Require-WebFocus 'shift-tab-button-to-input' 'input'
     [System.Windows.Forms.SendKeys]::SendWait('+{TAB}')
     $backwardExit = Test-TabBoundary 'backward'
-    Click 500 254
+    if ($backwardExit) {
+      [System.Windows.Forms.SendKeys]::SendWait('{F6}')
+      Require-WebFocus 'f6-entry-after-backward' 'input'
+      Require-State 'keyboard entry' 1
+      if ([Stage0Ui]::NativeEditorHasKeyboard($h)) { throw 'F6 did not transfer Win32 focus' }
+    } else { Click 500 254 }
     Require-WebFocus 'start-forward-exit' 'input'
     [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
     Require-WebFocus 'last-before-forward-exit' 'button'
     [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
     $forwardExit = Test-TabBoundary 'forward'
-    # Restore the known starting control for the existing Escape regression;
-    # neither boundary check itself moves focus with the mouse.
-    Click 500 254
+    if ($forwardExit) {
+      [System.Windows.Forms.SendKeys]::SendWait('{F6}')
+      Require-WebFocus 'f6-entry-after-forward' 'input'
+      Require-State 'keyboard entry' 2
+      if ([Stage0Ui]::NativeEditorHasKeyboard($h)) { throw 'F6 did not transfer Win32 focus' }
+    } else { Click 500 254 }
     # Native menu occupies the child pane's screen area when open.
     $hidden = Count-State 'hidden'
     Click 359 18
@@ -497,6 +505,15 @@ public static class Stage0Ui {
     Require-DirtyPhpTitle 'before-cycles'
     $beforeNative = Require-FocusedText 'unsaved native probe' 'native-before-cycles' -ReturnValue
     if (!$beforeNative.Contains('<?php echo 42;')) { throw 'Synthetic PHP header must remain in the edited buffer' }
+    $entries = Count-State 'keyboard entry'
+    $visBeforeHiddenF6 = Count-State 'visible'
+    [System.Windows.Forms.SendKeys]::SendWait('{F6}')
+    Start-Sleep -Milliseconds 400
+    if ((Count-State 'keyboard entry') -ne $entries -or (Count-State 'visible') -ne $visBeforeHiddenF6 -or
+        ![Stage0Ui]::NativeEditorHasKeyboard($h)) { throw 'F6 acted on a hidden Trobsidian panel' }
+    Require-FocusedText $beforeNative 'f6-with-hidden-panel' -Exact
+    Write-Output 'F6 retained native focus and exact dirty PHP when Trobsidian was hidden.'
+
     [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}')
     $visible = Count-State 'visible'
     Click 359 18

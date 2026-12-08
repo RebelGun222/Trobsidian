@@ -891,7 +891,7 @@ index 1dc27f1..78d957c 100644
  windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
  windows = { version = "0.52", features = ["implement", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 diff --git a/src/app/frame/mod.rs b/src/app/frame/mod.rs
-index 8cd48d8..7ff88eb 100644
+index 8cd48d8..bf67207 100644
 --- a/src/app/frame/mod.rs
 +++ b/src/app/frame/mod.rs
 @@ -22,6 +22,8 @@ impl eframe::App for TrorApp {
@@ -911,7 +911,7 @@ index 8cd48d8..7ff88eb 100644
 +        {
 +            let pane = Pane::Plugin(webview_spike::pane_key());
 +            let native_action = !actions.is_empty();
-+            let obscured = native_action || egui::Popup::is_any_open(&ctx) ||
++            let obscured = native_action || self.capturing.is_some() || egui::Popup::is_any_open(&ctx) ||
 +                ctx.memory(|m| m.top_modal_layer().is_some()) ||
 +                self.goto.is_some() || self.asking.is_some() || self.confirm.is_some() ||
 +                self.conflict.is_some() || self.plugin_dialog.is_some() || self.plugin_ask.is_some() ||
@@ -1049,10 +1049,10 @@ index 0000000..6907fd2
 +}
 diff --git a/src/app/webview_spike.rs b/src/app/webview_spike.rs
 new file mode 100644
-index 0000000..a1d8271
+index 0000000..f48e03b
 --- /dev/null
 +++ b/src/app/webview_spike.rs
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,322 @@
 +#![cfg(all(windows, feature = "trobsidian-webview-spike"))]
 +
 +use std::borrow::Cow;
@@ -1245,6 +1245,17 @@ index 0000000..a1d8271
 +                    eprintln!("[trob-webview-spike] page check unavailable: {e}");
 +                }
 +            }
++            // The host's own shortcuts run earlier. An explicit, unmodified
++            // F6 in the editor window can enter only the active, visible pane.
++            if native_window_has_focus(parent as HWND)
++                && ctx.input_mut(take_entry_key)
++            {
++                if let Err(error) = enter_first_control(view) {
++                    eprintln!("[trob-webview-spike] could not enter by keyboard: {error}");
++                } else {
++                    eprintln!("[trob-webview-spike] keyboard entry");
++                }
++            }
 +        }
 +        // Opening a native action transiently obscures the pane. If it clears
 +        // without another OS event, request one fresh frame to restore it.
@@ -1257,6 +1268,27 @@ index 0000000..a1d8271
 +        eprintln!("[trob-webview-spike] unavailable, falling back to native pane: {error}");
 +        ctx.request_repaint();
 +    }
++}
++
++fn take_entry_key(input: &mut egui::InputState) -> bool {
++    let entry = input.events.iter().position(|event| matches!(event,
++        egui::Event::Key { key: egui::Key::F6, pressed: true, repeat: false, modifiers, .. }
++            if *modifiers == egui::Modifiers::NONE
++    ));
++    if let Some(index) = entry {
++        input.events.remove(index);
++        true
++    } else {
++        false
++    }
++}
++
++fn native_window_has_focus(parent: HWND) -> bool {
++    unsafe { GetForegroundWindow() == parent && GetFocus() == parent }
++}
++
++fn enter_first_control(view: &WebView) -> Result<(), impl std::fmt::Display> {
++    unsafe { wry::WebViewExtWindows::controller(view).MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT) }
 +}
 +
 +/// Register only on this controller. The handler holds window IDs, not the
