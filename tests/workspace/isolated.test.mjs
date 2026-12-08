@@ -8,7 +8,8 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const eventsOfEditor = ['opened', 'changed', 'saved', 'activeChanged', 'status', 'folder'];
 const heading = (tree, title) => nodes(tree).find(n => n.type === 'heading' && n.text === title);
 const nodes = n => !n ? [] : [n, ...(n.children ?? []).flatMap(nodes)];
-async function harness({ listing = null } = {}) {
+async function harness({ listing = null, vaultCap = false } = {}) {
+  let vault = null;
   const calls = [];
   let activeRoot = '/vault', activeNative = '/vault/index.php', pending, ui;
   const files = new Map([
@@ -25,6 +26,15 @@ async function harness({ listing = null } = {}) {
         assert.equal(params.id, 'notes');
         ui = params.ui;
         return null;
+      case 'vault_status':
+        if (!vaultCap) throw new Error('unsupported API');
+        return {available:true, grant:vault?.grant ?? null, label:vault?.label ?? null};
+      case 'list_vault_notes':
+        if (!vault || params.grant !== vault.grant) throw new Error('stale grant');
+        return vault.listing;
+      case 'read_vault_note':
+        if (!vault || params.grant !== vault.grant || params.path !== 'same.md') throw new Error('stale/missing');
+        return vault.content;
       case 'info': return { root: activeRoot, path: activeNative, syntax: 'PHP' };
       case 'list_notes':
         if (!listing) throw new Error('unsupported API');
@@ -59,9 +69,10 @@ async function harness({ listing = null } = {}) {
   send('initialize', { api: 8 });
   return {
     calls, files, unsupported, get view() { return ui; },
+    setVault(x) { vault = x; },
     setRoot(x) { activeRoot = x; }, setNative(x) { activeNative = x; },
     event(name, params = {}) { send('event', { name, ...params }); },
-    click(id, value = null, panel = 'notes') { send('event', { name: 'panel', panel, id, value }); },
+    click(id, value = null, panel = 'notes', grant = undefined) { send('event', { name: 'panel', panel, id, value, grant }); },
     typePath(name) { send('event', { name: 'panel', panel: 'notes', id: 'note_path', value: name }); },
   };
 }
@@ -228,4 +239,57 @@ test('a sidebar-capable host places note controls and reading in separate parts 
   assert.ok(!heading(sidebar, 'Заметка А'));
   assert.ok(heading(reader, 'Заметка А'));
   assert.ok(!nodes(reader).some(n => n.id === 'note_tree' || n.id === 'note_path'));
+});
+
+test('independent vault reads without a TrorPad project and discards old-generation clicks', async () => {
+  const h = await harness({vaultCap:true});
+  const mk = (grant, label, content) => ({
+    grant, label, content,
+    listing:{partial:false, workspace_split:true, items:[{id:'n:same.md',label:'same.md'}]},
+  });
+  const clickNote = grant => h.click('note_tree', {id:'n:same.md',open:false}, 'notes', grant);
+  const calls = name => h.calls.filter(x => x.method===name);
+  h.setRoot('');
+  h.event('panel_open', {panel:'notes'});
+  assert.ok(!nodes(h.view).some(n => n.id==='use_project' || n.id==='note_path'));
+  assert.equal(h.view.workspace_generation, '');
+  assert.equal(calls('list_vault_notes').length, 0);
+  h.click('use_project');
+  assert.equal(calls('info').length, 0);
+
+  h.setVault(mk('generation-one', 'Хранилище А', '# Первая'));
+  h.event('vault_changed', {panel:'notes'});
+  assert.deepEqual(calls('list_vault_notes').at(-1).params, {grant:'generation-one'});
+  assert.match(JSON.stringify(h.view), /Хранилище А/);
+  assert.equal(h.view.workspace_generation, 'generation-one');
+  clickNote('generation-one');
+  assert.deepEqual(calls('read_vault_note').at(-1).params, {grant:'generation-one',path:'same.md'});
+  assert.ok(heading(h.view, 'Первая'));
+
+  // Cancel does not change the grant or displace the current note.
+  h.event('vault_changed', {panel:'notes'});
+  assert.ok(heading(h.view, 'Первая'));
+  assert.equal(calls('list_vault_notes').length, 1);
+
+  h.setVault(mk('generation-two', 'Хранилище Б', '# Вторая'));
+  h.event('vault_changed', {panel:'notes'});
+  assert.ok(!heading(h.view, 'Первая'));
+  assert.match(JSON.stringify(h.view), /Хранилище Б/);
+  h.click('refresh_tree', null, 'notes', 'generation-one');
+  assert.equal(calls('list_vault_notes').length, 2);
+  h.click('refresh_tree', null, 'notes', 'generation-two');
+  assert.equal(calls('list_vault_notes').length, 3);
+  assert.equal(h.view.workspace_generation, 'generation-two');
+  clickNote('generation-one');
+  assert.equal(calls('read_vault_note').length, 1);
+  clickNote('generation-two');
+  assert.ok(heading(h.view, 'Вторая'));
+
+  h.setVault(null);
+  h.event('vault_changed', {panel:'notes'});
+  assert.ok(!heading(h.view, 'Вторая'));
+  assert.equal(h.view.workspace_generation, '');
+  clickNote('generation-two');
+  assert.equal(calls('read_vault_note').length, 2);
+  for (const method of ['info','list_notes','read_file']) assert.equal(calls(method).length, 0);
 });

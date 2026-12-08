@@ -1,6 +1,7 @@
 /* One synchronous worker per plugin. No background I/O in this stage. */
 typedef struct {
-    int active, partial, workspace_split;
+    int active, partial, workspace_split, vault_mode;
+    char grant[64];
     char tree[N];
     char root[4096], requested[4096], note[4096], problem[256];
     char source[N], candidate[N];
@@ -57,24 +58,33 @@ static int current_project(char *out) {
 static void draw_workspace(void) {
     B ui = buf(panel,sizeof panel);
     const int split = workspace.workspace_split && *workspace.tree && *workspace.root;
-    if (split) {
-        add(&ui,"{\"type\":\"workspace_split\",\"children\":[");
-        startcol(&ui,"column");
-    } else startpanel(&ui);
+    add(&ui,"{\"type\":");
+    quote(&ui,split?"workspace_split":"column");
+    if (workspace.vault_mode) {
+        add(&ui,",\"workspace_generation\":");
+        quote(&ui,workspace.grant);
+    }
+    add(&ui,",\"children\":[");
+    if (split) startcol(&ui,"column");
     textnode(&ui,"heading","Trobsidian");
     muted(&ui,"Только чтение · файлы не изменяются.");
     if (!*workspace.root) {
-        muted(&ui,"Для начала откройте папку в TrorPad.");
-        button(&ui,"use_project","Использовать папку проекта",1);
+        if (workspace.vault_mode) muted(&ui,"Выберите хранилище в системном диалоге.");
+        else {
+            muted(&ui,"Для начала откройте папку в TrorPad.");
+            button(&ui,"use_project","Использовать папку проекта",1);
+        }
     } else {
         char folder[4140];
         B label = buf(folder, sizeof folder);
         add(&label, "Папка заметок: ");
         add(&label, workspace.root);
         muted(&ui,folder);
-        startcol(&ui,"row");
-        button(&ui,"use_project","Сменить на папку проекта",0);
-        endcol(&ui);
+        if (!workspace.vault_mode) {
+            startcol(&ui,"row");
+            button(&ui,"use_project","Сменить на папку проекта",0);
+            endcol(&ui);
+        }
         if (*workspace.tree) {
             button(&ui,"refresh_tree","Обновить дерево",0);
             if (workspace.partial) muted(&ui,"Дерево показано частично.");
@@ -96,6 +106,8 @@ static void draw_workspace(void) {
                 }
                 putc_(&ui,'}');
             }
+        } else if (workspace.vault_mode) {
+            button(&ui,"refresh_tree","Обновить дерево",0);
         } else {
             child(&ui);
             add(&ui,"{\"type\":\"input\",\"id\":\"note_path\",\"hint\":\"Путь внутри папки: Папка/Заметка.md\",\"value\":");
@@ -132,21 +144,61 @@ static void workspace_error(const char *message) {
 
 /* A stock API 8 host doesn't provide a directory listing. Keep a safe
  * legacy fallback instead of asking for a shell or Git permission. */
-static void refresh_tree(void) {
-    const char *response = call0("list_notes");
+static int refresh_tree(void) {
+    const char *response = workspace.vault_mode
+        ? call1("list_vault_notes","grant",workspace.grant) : call0("list_notes");
     const char *items = field(response,"items");
-    if (!items || *items != '[') return;
+    if (!items || *items != '[') return 0;
     const char *end = endval(items);
     size_t bytes = (size_t)(end-items);
-    if (!bytes || bytes >= sizeof workspace.tree || end[-1] != ']') return;
+    if (!bytes || bytes >= sizeof workspace.tree || end[-1] != ']') return 0;
     cut(workspace.tree,sizeof workspace.tree,items,end);
     const char *partial = field(response,"partial");
     workspace.partial = partial && starts(partial,"true");
     const char *split = field(response,"workspace_split");
     workspace.workspace_split = split && starts(split,"true");
+    return 1;
+}
+
+static void clear_view(void) {
+    workspace.requested[0] = workspace.note[0] = workspace.source[0] = workspace.tree[0] = 0;
+    workspace.problem[0] = 0;
+    workspace.partial = workspace.workspace_split = 0;
+}
+
+/* Once the modern host API is seen, never fall back to project I/O. */
+static void sync_vault(void) {
+    char grant[sizeof workspace.grant] = {0}, label[sizeof workspace.root] = {0};
+    const char *status = call0("vault_status");
+    const char *available = field(status,"available");
+    const int capable = available && starts(available,"true");
+    if (!capable && !workspace.vault_mode) return;
+    if (capable && (!decode(field(status,"grant"),grant,sizeof grant)
+        || !decode(field(status,"label"),label,sizeof label) || !*label)) grant[0] = 0;
+    if (workspace.vault_mode && eq(workspace.grant,grant)) return;
+    workspace.vault_mode = 1;
+    clear_view();
+    cp(workspace.grant,sizeof workspace.grant,grant);
+    cp(workspace.root,sizeof workspace.root,*grant?label:"");
+    if (*grant && !refresh_tree()) cp(workspace.problem,sizeof workspace.problem,"Не удалось обновить дерево заметок.");
+}
+
+static int current_grant(const char *params) {
+    char grant[sizeof workspace.grant];
+    return *workspace.grant && decode(field(params,"grant"),grant,sizeof grant) && eq(workspace.grant,grant);
+}
+
+static const char *read_in_vault(void) {
+    B req_buf = req("read_vault_note");
+    add(&req_buf,"\"grant\":");
+    quote(&req_buf,workspace.grant);
+    add(&req_buf,",\"path\":");
+    quote(&req_buf,workspace.requested);
+    return send(&req_buf);
 }
 
 static void bind_project(void) {
+    if (workspace.vault_mode) return;
     char project[4096];
     if (!current_project(project)) {
         workspace_error("Сначала откройте папку в TrorPad, затем нажмите кнопку ещё раз.");
@@ -154,8 +206,7 @@ static void bind_project(void) {
     }
     if (!eq(workspace.root,project)) {
         cp(workspace.root,sizeof workspace.root,project);
-        workspace.requested[0] = workspace.note[0] = workspace.source[0] = workspace.tree[0] = 0;
-        workspace.partial = workspace.workspace_split = 0;
+        clear_view();
     }
     refresh_tree();
     workspace.problem[0] = 0;
@@ -177,11 +228,11 @@ static void open_note(void) {
         workspace_error("Нужен путь внутри папки заметок с расширением .md или .markdown.");
         return;
     }
-    if (!current_project(project) || !eq(workspace.root,project)) {
+    if (!workspace.vault_mode && (!current_project(project) || !eq(workspace.root,project))) {
         workspace_error("Проект TrorPad изменился. Вернитесь к исходному проекту или выберите текущий.");
         return;
     }
-    const char *payload = call1("read_file","path",workspace.requested);
+    const char *payload = workspace.vault_mode ? read_in_vault() : call1("read_file","path",workspace.requested);
     if (!decode(payload,workspace.candidate,sizeof workspace.candidate)) {
         const char *reason = " Проверьте путь, UTF-8 и размер (до 512 КБ).";
         const char *prefix = "Не удалось открыть «", *suffix = "».";
@@ -218,25 +269,31 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
     const char *params = field(message,"params");
     if (!decode(field(params,"name"),event,sizeof event) ||
         !decode(field(params,"panel"),pane,sizeof pane) || !eq(pane,"notes")) return 0;
-    if (eq(event,"panel_open")) { workspace.active = 1; draw_workspace(); return 0; }
+    if (eq(event,"panel_open")) { workspace.active = 1; sync_vault(); draw_workspace(); return 0; }
+    if (workspace.active && eq(event,"vault_changed")) { sync_vault(); draw_workspace(); return 0; }
     if (!workspace.active || !eq(event,"panel") || !decode(field(params,"id"),id,sizeof id)) return 0;
     if (eq(id,"note_path")) {
-        if (!*workspace.root) return 0;
+        if (workspace.vault_mode || !*workspace.root) return 0;
         if (!decode(field(params,"value"),workspace.requested,sizeof workspace.requested))
             workspace.requested[0] = 0;
     } else if (eq(id,"use_project")) bind_project();
     else if (eq(id,"refresh_tree")) {
         char project[4096];
-        if (!*workspace.root || !current_project(project) || !eq(workspace.root,project))
+        if (workspace.vault_mode) {
+            if (!current_grant(params)) return 0;
+            if (!refresh_tree()) workspace_error("Не удалось обновить дерево заметок.");
+            else { workspace.problem[0] = 0; draw_workspace(); }
+        } else if (!*workspace.root || !current_project(project) || !eq(workspace.root,project))
             workspace_error("Проект TrorPad изменился. Вернитесь к исходному проекту или выберите текущий.");
         else { refresh_tree(); draw_workspace(); }
     } else if (eq(id,"note_tree")) {
+        if (workspace.vault_mode && !current_grant(params)) return 0;
         char selected[4100];
         if (*workspace.tree && decode(field(field(params,"value"),"id"),selected,sizeof selected)
             && starts(selected,"n:") && valid_note(selected+2) && len(selected+2)<sizeof workspace.requested) {
             cp(workspace.requested,sizeof workspace.requested,selected+2);
             open_note();
         }
-    } else if (eq(id,"open_note")) open_note();
+    } else if (eq(id,"open_note") && !workspace.vault_mode) open_note();
     return 0;
 }

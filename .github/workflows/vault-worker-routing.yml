@@ -1,0 +1,17 @@
+name: Trobsidian independent vault routing experiment
+on:
+  push:
+    branches: [experiment/vault-plugin-routing]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash build.sh
+      - run: node --test tests/workspace/isolated.test.mjs tests/reference/fixture.test.mjs
