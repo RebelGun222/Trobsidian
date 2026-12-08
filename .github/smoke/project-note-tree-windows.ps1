@@ -512,12 +512,12 @@ public static class Stage0Ui {
       throw 'Folder picker did not return to TrorPad'
     }
 
-    function Reader-Hash($point) {
+    function Client-RegionHash([int]$left,[int]$top,[int]$width,[int]$height) {
       $p = [Stage0Ui+Point]::new()
-      $p.x = $point.X - 32
-      $p.y = $point.Y - 10
-      if (![Stage0Ui]::ClientToScreen($h,[ref]$p)) { throw 'Could not locate the reader' }
-      $img = [Drawing.Bitmap]::new(95,24)
+      $p.x = $left
+      $p.y = $top
+      if (![Stage0Ui]::ClientToScreen($h,[ref]$p)) { throw 'Could not locate the client capture' }
+      $img = [Drawing.Bitmap]::new($width,$height)
       $g = [Drawing.Graphics]::FromImage($img)
       $bytes = [IO.MemoryStream]::new()
       try {
@@ -525,6 +525,10 @@ public static class Stage0Ui {
         $img.Save($bytes,[Drawing.Imaging.ImageFormat]::Png)
         [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes.ToArray()))
       } finally { $g.Dispose(); $img.Dispose(); $bytes.Dispose() }
+    }
+
+    function Reader-Hash($point) {
+      Client-RegionHash ($point.X - 32) ($point.Y - 10) 95 24
     }
 
     function Read-ReaderScroll([string]$name,[int]$afterChars,[int]$minimum=0) {
@@ -545,7 +549,36 @@ public static class Stage0Ui {
       throw "Reader did not paint the expected scroll position for synthetic note $name"
     }
 
-    function Test-ReaderHistory {
+    function Test-MenuReentry($point) {
+      $active = Reader-Hash $point
+      $barLeft = [int](5 * $scale)
+      $barTop = [int](43 * $scale)
+      $barWidth = [int](280 * $scale)
+      $barHeight = [int](20 * $scale)
+      $activeTabs = Client-RegionHash $barLeft $barTop $barWidth $barHeight
+      # Real TrorPad home tab and the same top menu entry used to open
+      # Trobsidian. Check the paint itself; old probe coordinates alone
+      # cannot prove that the reader regained focus or kept its scroll.
+      Click 31 54
+      if ((Reader-Hash $point) -ceq $active) { throw 'The home tab never replaced the visible Trobsidian reader' }
+      Capture 'action-A05-01-home-tab.png'
+      Click 359 18
+      Click 379 51
+      if ((Reader-Hash $point) -cne $active) { throw 'Menu reentry did not return to the same scrolled reader' }
+      if ((Client-RegionHash $barLeft $barTop $barWidth $barHeight) -cne $activeTabs) {
+        throw 'Reentry changed the visible tab strip'
+      }
+      Capture 'action-A05-02-menu-refocus.png'
+      Click 359 18
+      Click 379 51
+      if ((Reader-Hash $point) -cne $active) { throw 'Clicking Trobsidian again changed the scrolled reader' }
+      if ((Client-RegionHash $barLeft $barTop $barWidth $barHeight) -cne $activeTabs) {
+        throw 'Reentry changed the visible tab strip'
+      }
+      Capture 'action-A05-03-menu-repeat.png'
+    }
+
+    function Test-ReaderHistory($flags) {
       $fileA = 'Чтение А.md'
       $fileB = 'Чтение Б.md'
       $newA = Log-Size
@@ -558,6 +591,12 @@ public static class Stage0Ui {
       Start-Sleep -Milliseconds 1200
       $offsetA = Read-ReaderScroll $fileA $wheel 160
       Capture 'history-01-scrolled-A.png'
+      if ($Outline) {
+        # A visible content strip away from selection, tabs and controls.
+        $readerContent = [pscustomobject]@{ X=$title.X; Y=$title.Y + [int](145 * $scale) }
+        Test-MenuReentry $readerContent
+        $flags.MenuReentryKeepsReader = $true
+      }
       $newB = Log-Size
       Click-Probe 'leaf' "n:$fileB"
       $startB = Read-ReaderScroll $fileB $newB
@@ -636,6 +675,7 @@ public static class Stage0Ui {
       if ($Outline) {
         $noProjectReport.OutlineWideMouse = $false
         $noProjectReport.OutlineNarrowKeyboard = $false
+        $noProjectReport.MenuReentryKeepsReader = $false
       }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
@@ -674,7 +714,7 @@ public static class Stage0Ui {
           Click-Physical $folder.X $folder.Y
           Capture 'empty-folder-row.png'
           $noProjectReport.EmptyFolderRow = $true
-          Test-ReaderHistory
+          Test-ReaderHistory $noProjectReport
           $noProjectReport.ReaderHistory = $true
           $treeWheel = $null
           if ($ExpectedDpi -eq 144) {
