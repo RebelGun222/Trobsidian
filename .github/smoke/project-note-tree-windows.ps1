@@ -170,6 +170,13 @@ public static class Stage0Ui {
     }
     return "";
   }
+  public static bool ClickNativeFolderCancel(IntPtr hwnd) {
+    if (GetForegroundWindow()!=hwnd || Title(hwnd)!="Select Folder" || ClassName(hwnd)!="#32770") return false;
+    IntPtr button=GetDlgItem(hwnd,2);
+    return button!=IntPtr.Zero && ClassName(button)=="Button" &&
+      IsWindowVisible(button) && IsWindowEnabled(button) && Title(button).Replace("&","")=="Cancel" &&
+      GetWindowRect(button,out Rect b) && ClickOwnedScreenPoint(hwnd,(b.left+b.right)/2,(b.top+b.bottom)/2);
+  }
   static bool IsSelectButton(IntPtr hwnd) {
     return hwnd!=IntPtr.Zero && ClassName(hwnd)=="Button" &&
       IsWindowVisible(hwnd) && IsWindowEnabled(hwnd) && Title(hwnd).Replace("&","")=="Select Folder";
@@ -488,7 +495,34 @@ public static class Stage0Ui {
       Write-Output 'Installed plugin.json and plugin.wasm match the tested ZIP exactly.'
     }
 
-    function Vault-Dialog([string]$path, [switch]$Cancel) {
+    function Click-FolderCancel([IntPtr]$dialog) {
+      $element = [System.Windows.Automation.AutomationElement]::FromHandle($dialog)
+      $name = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::NameProperty, 'Cancel')
+      $buttonType = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+      $condition = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.Condition[]]@($name,$buttonType))
+      $buttons = $element.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+      for ($i=0; $i -lt $buttons.Count; $i++) {
+        $button = $buttons.Item($i).Current
+        $rect = $button.BoundingRectangle
+        if (!$button.IsEnabled -or $button.IsOffscreen -or $rect.IsEmpty -or $rect.Width -lt 4 -or $rect.Height -lt 4) { continue }
+        $x = [int]($rect.X + $rect.Width / 2)
+        $y = [int]($rect.Y + $rect.Height / 2)
+        if ([Stage0Ui]::ClickOwnedScreenPoint($dialog,$x,$y)) {
+          Write-Output "Clicked visible folder picker Cancel at $x,$y."
+          return
+        }
+      }
+      if ([Stage0Ui]::ClickNativeFolderCancel($dialog)) {
+        Write-Output 'Clicked visible native folder picker Cancel.'
+        return
+      }
+      Capture 'picker-cancel-not-found.png' $dialog
+      throw 'No clickable Cancel button in the owned native folder dialog'
+    }
+
+    function Vault-Dialog([string]$path, [switch]$Cancel, [string]$MouseCancelEvidence) {
       # A shell modal steals mouse tracking. Re-enter the actual widget from
       # a different client position even if the previous dialog used that same button.
       if (![Stage0Ui]::MoveInside($h,7,70)) { throw 'Could not restore the editor mouse position' }
@@ -506,7 +540,10 @@ public static class Stage0Ui {
         Start-Sleep -Milliseconds 250
       }
       if ($dialog -eq [IntPtr]::Zero) { Capture 'picker-not-found.png'; throw 'Did not find the owned system folder picker' }
-      if ($Cancel) {
+      if ($MouseCancelEvidence) {
+        Capture $MouseCancelEvidence $dialog
+        Click-FolderCancel $dialog
+      } elseif ($Cancel) {
         [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
       } else {
         [System.Windows.Forms.SendKeys]::SendWait('^l')
@@ -770,6 +807,8 @@ public static class Stage0Ui {
         $noProjectReport.OutlineNarrowKeyboard = $false
         $noProjectReport.MenuReentryKeepsReader = $false
         $noProjectReport.CancelBeforeFirstGrant = $false
+        $noProjectReport.MouseCancelBeforeFirstGrant = $false
+        $noProjectReport.MouseCancelKeepsBoundReader = $false
         $noProjectReport.CloseReopenRequiresNewGrant = $false
       }
       if ($ReaderHistory) {
@@ -803,11 +842,31 @@ public static class Stage0Ui {
             throw 'Cancelling initial vault choice changed the unbound workspace'
           }
           $noProjectReport.CancelBeforeFirstGrant = $true
+          Vault-Dialog -MouseCancelEvidence 'action-A09-mouse-picker-before-first-grant.png'
+          Neutral-WorkspacePointer
+          Capture 'action-A09-mouse-cancel-unbound.png'
+          if ((Workspace-TopHash 68 117) -cne $unboundArea) {
+            throw 'Clicking Cancel on the initial picker changed the unbound workspace'
+          }
+          $noProjectReport.MouseCancelBeforeFirstGrant = $true
         }
         Vault-Dialog $separateB
         Click-Probe 'leaf' 'n:Версия.md'
-        $null = Read-Probe 'heading' 'Отдельная база Б'
+        $boundHeading = Read-Probe 'heading' 'Отдельная база Б'
         Capture 'no-project-vault-open.png'
+        if ($Outline) {
+          Neutral-WorkspacePointer
+          $boundReader = Reader-Hash $boundHeading
+          $boundControls = Workspace-TopHash 68 117
+          Vault-Dialog -MouseCancelEvidence 'action-A09-mouse-picker-after-grant.png'
+          Neutral-WorkspacePointer
+          Capture 'action-A09-mouse-cancel-bound.png'
+          if ((Reader-Hash $boundHeading) -cne $boundReader -or
+              (Workspace-TopHash 68 117) -cne $boundControls) {
+            throw 'Clicking Cancel on the bound picker changed the vault controls or current note'
+          }
+          $noProjectReport.MouseCancelKeepsBoundReader = $true
+        }
         $noProjectReport.NoProject = $true
         if ($InstallZip) { $noProjectReport.InstallFromZip = $true }
         if ($ReaderHistory) {
