@@ -1,16 +1,14 @@
 diff --git a/src/plugins/mod.rs b/src/plugins/mod.rs
-index 69257c1cd0e1d241330eb26254e1349fe78dd1d9..5fb10d021f6ecd472a558dd0a07079c4e32b21fc 100644
+index 69257c1cd0e1d241330eb26254e1349fe78dd1d9..e8dc4b9bf57d30a8efb592ef521335e713909ecc 100644
 --- a/src/plugins/mod.rs
 +++ b/src/plugins/mod.rs
-@@ -1,6 +1,7 @@
+@@ -1,5 +1,6 @@
  pub mod catalog;
  pub mod gate;
--pub mod wasm;
-+pub mod note_tree;
-+mod wasm;
++mod note_tree;
+ pub mod wasm;
  
  use std::io::{Read, Write};
- use std::path::{Path, PathBuf};
 diff --git a/src/plugins/note_tree.rs b/src/plugins/note_tree.rs
 new file mode 100644
 index 0000000000000000000000000000000000000000..4849cffbb4d4d48adae2c526fca3931c3fb38563

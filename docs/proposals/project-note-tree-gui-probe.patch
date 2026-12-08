@@ -1,5 +1,5 @@
 diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
-index 07c7f72f0b44c7200a22f228473036040585b45f..b11a135413e03bb61c3dbac7c9e6ade35900acdb 100644
+index 07c7f72f0b44c7200a22f228473036040585b45f..ea7ae59b5cc4f3a3de8a2e54bfcc81149803c02d 100644
 --- a/src/app/plugins/ui.rs
 +++ b/src/app/plugins/ui.rs
 @@ -28,6 +28,34 @@ fn text_of(node: &Value, key: &str) -> String {
@@ -20,7 +20,7 @@ index 07c7f72f0b44c7200a22f228473036040585b45f..b11a135413e03bb61c3dbac7c9e6ade3
 +    let scale = ui.ctx().pixels_per_point();
 +    let at = clipped.center();
 +    let (x, y) = ((at.x * scale).round() as i32, (at.y * scale).round() as i32);
-+    let id = ui.id().with(("tree-smoke-probe", kind, key));
++    let id = ui.scope_id().with(("tree-smoke-probe", kind, key));
 +    let changed = ui.data_mut(|d| {
 +        let changed = d.get_temp::<(i32, i32)>(id) != Some((x, y));
 +        if changed {
