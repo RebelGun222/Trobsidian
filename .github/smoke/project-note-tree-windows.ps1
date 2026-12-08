@@ -15,6 +15,7 @@ try {
   $env:TROR_TREE_SMOKE = '1'
   $real = (Get-FileHash $exe -Algorithm SHA256).Hash
   Write-Output "Test host SHA256: $real"
+  $real | Set-Content (Join-Path $out "host-sha256.txt")
   # Hosted Windows exposes OpenGL 1.1 only. Use application-local software
   # rendering in the disposable runner; never replace any system driver.
   $mesa = Join-Path $bin 'mesa.7z'
@@ -30,7 +31,17 @@ try {
   $env:LIBGL_ALWAYS_SOFTWARE = '1'
   Write-Output 'App-local Mesa llvmpipe installed in throwaway Windows runner.'
   $appdata = [Environment]::GetFolderPath('ApplicationData')
-  $pluginDir = Join-Path $appdata 'tror\data\plugins\trobsidian'
+  $stock = Join-Path $appdata 'tror\data'
+  $stockMarker = Join-Path $stock 'trobsidian-preview-stock-sentinel.txt'
+  New-Item -ItemType Directory -Force $stock | Out-Null
+  New-Item -ItemType File -Path $stockMarker -Value 'Synthetic stock state, keep unchanged' | Out-Null
+  function Profile-Hashes($dir) {
+    @(Get-ChildItem -LiteralPath $dir -File -Recurse | Sort-Object FullName | ForEach-Object {
+      '{0}:{1}' -f $_.FullName.Substring($dir.Length), (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+    }) -join "`n"
+  }
+  $stockBefore = Profile-Hashes $stock
+  $pluginDir = Join-Path $appdata 'trobsidian-for-windows-preview\data\plugins\trobsidian'
   $version = (Get-Content (Join-Path $root 'plugin.json') -Raw | ConvertFrom-Json).version
   $zip = Join-Path $root ".baseline\Trobsidian for windows $version.zip"
   if (!(Test-Path -LiteralPath $zip)) { throw 'Expected same-run tested plugin package' }
@@ -181,13 +192,14 @@ public static class Stage0Ui {
       Capture ("failed-native-title-" + $stage + ".png")
       throw "Expected '$expected' at ${stage}; found '$title'"
     }
-    function Read-Probe([string]$kind,[string]$key,[int]$timeoutMs=6500) {
+    function Read-Probe([string]$kind,[string]$key,[int]$timeoutMs=6500,[int]$afterChars=0) {
       $byteKey = [Text.Encoding]::UTF8.GetBytes($key)
       $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($byteKey)).ToLowerInvariant()
       $pattern = '\[trob-tree\] {0} {1} (\d+) (\d+)' -f [regex]::Escape($kind),$digest
       $wait = [Diagnostics.Stopwatch]::StartNew()
       do {
         $raw = [string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)
+        if ($afterChars -gt 0) { $raw = $raw.Substring([Math]::Min($afterChars,$raw.Length)) }
         $hits = [regex]::Matches($raw,$pattern)
         if ($hits.Count) {
           $parts = $hits[$hits.Count-1].Groups
@@ -213,7 +225,7 @@ public static class Stage0Ui {
       Write-Output "One click rendered '$heading' from '$folder' inside Trobsidian."
     }
 
-    $report = [ordered]@{ PhpDirtyBefore=$false; Bound=$false; NoteA=$false; NoteB=$false; PhpExactAfter=$false; DiskUnchanged=$false }
+    $report = [ordered]@{ PhpDirtyBefore=$false; Bound=$false; NoteA=$false; NoteB=$false; BomCrLf=$false; InvalidEncoding=$false; PhpExactAfter=$false; DiskUnchanged=$false; StockProfileUnchanged=$false }
     try {
       Click 318 54
       Click 360 133
@@ -240,6 +252,16 @@ public static class Stage0Ui {
       $report.NoteB = $true
       if ((Get-FileHash (Join-Path $out '04-note-a.png')).Hash -eq
           (Get-FileHash (Join-Path $out '05-note-b.png')).Hash) { throw 'Two distinct notes did not produce different frames' }
+      Click-Probe 'leaf' 'n:Строки CRLF.MD'
+      $null = Read-Probe 'heading' 'UTF-8 BOM'
+      $report.BomCrLf = $true
+      Capture '07-bom-crlf.png'
+      $beforeBadFile = ([string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)).Length
+      Click-Probe 'leaf' 'n:Не UTF-8.md'
+      $null = Read-Probe 'read-error' 'Не удалось открыть «Не UTF-8.md». Проверьте путь, UTF-8 и размер (до 512 КБ).'
+      $null = Read-Probe 'heading' 'UTF-8 BOM' -afterChars $beforeBadFile
+      $report.InvalidEncoding = $true
+      Capture '08-invalid-encoding-with-note.png'
       Click 318 54
       Require-DirtyPhpTitle 'after-tree'
       Click 360 133
@@ -249,6 +271,8 @@ public static class Stage0Ui {
       node tests/reference/fixture.mjs verify $vault | Set-Content (Join-Path $out 'after.json')
       if ($LASTEXITCODE -ne 0 -or (Get-FileHash $php).Hash -ne $phpSha) { throw 'Synthetic file changed' }
       $report.DiskUnchanged = $true
+      if ((Profile-Hashes $stock) -cne $stockBefore) { throw 'Preview changed the stock TrorPad profile' }
+      $report.StockProfileUnchanged = $true
     } finally { $report | ConvertTo-Json | Set-Content (Join-Path $out 'desktop-checks.json') }
   } finally {
     if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }

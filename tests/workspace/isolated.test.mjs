@@ -197,3 +197,15 @@ test('the stock fallback accepts Windows relative separators but not absolute or
   }
   assert.equal(h.calls.filter(x => x.method === 'read_file').length, 1);
 });
+
+test('UTF-8 BOM and CRLF do not hide the first Markdown heading', async () => {
+  const h = await harness({ listing: {items:[
+    { id:'n:Строки CRLF.MD', label:'Строки CRLF.MD' },
+  ],partial:false} });
+  h.files.set('/vault/Строки CRLF.MD','\ufeff# UTF-8 BOM\r\n\r\nСтрока с CRLF 😄\r\n');
+  h.event('panel_open', {panel:'notes'});
+  h.click('use_project');
+  h.click('note_tree', {id:'n:Строки CRLF.MD',open:false});
+  assert.ok(heading(h.view,'UTF-8 BOM'));
+  assert.ok(nodes(h.view).some(n => n.text?.includes('Строка с CRLF 😄')));
+});

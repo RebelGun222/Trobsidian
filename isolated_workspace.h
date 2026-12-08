@@ -102,8 +102,11 @@ static void draw_workspace(void) {
         rule(&ui);
         muted(&ui,workspace.note);
         gap(&ui,8);
-        if (!*workspace.source) muted(&ui,"Пустая заметка.");
-        else render_reading(&ui,workspace.source);
+        const char *content = workspace.source;
+        // Treat UTF-8 BOM as metadata, not part of the first Markdown token.
+        if (starts(content,"\xef\xbb\xbf")) content += 3;
+        if (!*content) muted(&ui,"Пустая заметка.");
+        else render_reading(&ui,content);
     }
     publish(&ui,"notes");
 }

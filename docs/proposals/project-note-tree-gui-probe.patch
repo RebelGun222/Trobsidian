@@ -1,12 +1,10 @@
-diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
-index 07c7f72f0b44c7200a22f228473036040585b45f..ea7ae59b5cc4f3a3de8a2e54bfcc81149803c02d 100644
 --- a/src/app/plugins/ui.rs
 +++ b/src/app/plugins/ui.rs
-@@ -28,6 +28,34 @@ fn text_of(node: &Value, key: &str) -> String {
+@@ -28,6 +28,34 @@
          .to_owned()
  }
  
-+// Only present in the disposable GUI smoke checkout, never in the install ZIP.
++// Inert without the disposable GUI smoke process opt-in; emits hashes only.
 +fn trace_tree_probe(ui: &Ui, kind: &str, key: &str, rect: egui::Rect) {
 +    use sha2::{Digest, Sha256};
 +    static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -37,7 +35,7 @@ index 07c7f72f0b44c7200a22f228473036040585b45f..ea7ae59b5cc4f3a3de8a2e54bfcc8114
  fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec<(String, Value)>) {
      let kind = text_of(node, "type");
      let id = text_of(node, "id");
-@@ -47,11 +75,13 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+@@ -47,21 +75,27 @@
              }
          }
          "heading" => {
@@ -52,8 +50,24 @@ index 07c7f72f0b44c7200a22f228473036040585b45f..ea7ae59b5cc4f3a3de8a2e54bfcc8114
 +            trace_tree_probe(ui, "heading", &title, response.rect);
          }
          "text" => {
-             let mut text = RichText::new(text_of(node, "text"));
-@@ -82,7 +112,15 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+-            let mut text = RichText::new(text_of(node, "text"));
++            let value = text_of(node, "text");
++            let mut text = RichText::new(&value);
+             if node.get("small").and_then(Value::as_bool).unwrap_or(false) {
+                 text = text.small().color(pal.subtext);
+             }
+             if node.get("strong").and_then(Value::as_bool).unwrap_or(false) {
+                 text = text.strong();
+             }
+-            ui.add(egui::Label::new(text).wrap());
++            let response = ui.add(egui::Label::new(text).wrap());
++            if value.starts_with("Не удалось открыть «") {
++                trace_tree_probe(ui, "read-error", &value, response.rect);
++            }
+         }
+         "code" => {
+             let text = text_of(node, "text");
+@@ -82,7 +116,15 @@
                  .get("primary")
                  .and_then(Value::as_bool)
                  .unwrap_or(false);
@@ -70,7 +84,7 @@ index 07c7f72f0b44c7200a22f228473036040585b45f..ea7ae59b5cc4f3a3de8a2e54bfcc8114
                  out.push((id, Value::Null));
              }
          }
-@@ -286,6 +324,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+@@ -286,6 +328,7 @@
                  items: &mut Value,
                  selected: &str,
                  picked: &mut Option<(String, bool)>,
@@ -78,7 +92,7 @@ index 07c7f72f0b44c7200a22f228473036040585b45f..ea7ae59b5cc4f3a3de8a2e54bfcc8114
              ) {
                  let Some(list) = items.as_array_mut() else {
                      return;
-@@ -305,9 +344,12 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+@@ -305,9 +348,12 @@
                                  .default_open(open)
                                  .show(ui, |ui| {
                                      if let Some(children) = item.get_mut("children") {
@@ -92,7 +106,7 @@ index 07c7f72f0b44c7200a22f228473036040585b45f..ea7ae59b5cc4f3a3de8a2e54bfcc8114
                          if header.header_response.secondary_clicked()
                              || header.header_response.double_clicked()
                          {
-@@ -318,6 +360,9 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+@@ -318,6 +364,9 @@
                              selected == item_id,
                              label.as_str(),
                          ));
@@ -102,7 +116,7 @@ index 07c7f72f0b44c7200a22f228473036040585b45f..ea7ae59b5cc4f3a3de8a2e54bfcc8114
                          if response.clicked() {
                              *picked = Some((item_id.clone(), false));
                          }
-@@ -336,7 +381,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+@@ -336,7 +385,7 @@
                  .auto_shrink([false, true])
                  .show(ui, |ui| {
                      if let Some(items) = node.get_mut("items") {

@@ -1,0 +1,296 @@
+diff --git a/src/app/actions.rs b/src/app/actions.rs
+index 53b7c87cda3507113548b059c300e49809e95ca7..187d4370501d0e2c8f15ec0a98e5d504820650df 100644
+--- a/src/app/actions.rs
++++ b/src/app/actions.rs
+@@ -340,9 +340,10 @@ impl TrorApp {
+                 }
+             }
+             Action::CheckUpdates => {
+-                self.update.manual = true;
+-                self.update.rx = Some(crate::system::update::check());
+-                self.notify(tr!("Проверяю обновления…"), now);
++                self.notify(tf!(
++                    "Обновления отключены в тестовой сборке Trobsidian.",
++                    "Updates are disabled in this Trobsidian preview."
++                ), now);
+             }
+             Action::FindFiles => {
+                 let seed = self.docs.get(self.active).and_then(|doc| {
+diff --git a/src/app/connections.rs b/src/app/connections.rs
+index bc5466a534e9253e0c6f0842e8990698c87d1b22..700e5e62c0bc7ff8c5aedc65d701fb4391816489 100644
+--- a/src/app/connections.rs
++++ b/src/app/connections.rs
+@@ -36,7 +36,7 @@ enum Outcome {
+ }
+ 
+ fn storage() -> Option<std::path::PathBuf> {
+-    eframe::storage_dir("Tror").map(|dir| dir.join("connections.json"))
++    crate::system::preview_profile::storage_dir().map(|dir| dir.join("connections.json"))
+ }
+ 
+ fn icon_of(section: Section) -> Icon {
+diff --git a/src/app/frame/mcp.rs b/src/app/frame/mcp.rs
+index e3badcf9d511be2798acc35b485c02f3fdc31c69..8139928fe2f33c510409928162a211e2b11ea3c2 100644
+--- a/src/app/frame/mcp.rs
++++ b/src/app/frame/mcp.rs
+@@ -48,7 +48,7 @@ struct Link {
+ }
+ 
+ fn key_path() -> Option<PathBuf> {
+-    eframe::storage_dir("Tror").map(|d| d.join("mcp.json"))
++    crate::system::preview_profile::storage_dir().map(|d| d.join("mcp.json"))
+ }
+ 
+ fn key(renew: bool) -> Result<String, String> {
+@@ -484,7 +484,7 @@ fn tools() -> Vec<Value> {
+ }
+ 
+ fn store() -> crate::remote::Store {
+-    crate::remote::Store::load(eframe::storage_dir("Tror").map(|d| d.join("connections.json")))
++    crate::remote::Store::load(crate::system::preview_profile::storage_dir().map(|d| d.join("connections.json")))
+ }
+ 
+ fn ui<T>(link: &Link, make: impl FnOnce(Sender<T>) -> Call) -> Result<T, String> {
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index 8088fbac2b918dc165a3e40561cfbbcf73d8076f..3747bca1d2e8490d31578f776c51afbc244d07c3 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -404,7 +404,7 @@ impl TrorApp {
+             db: DbPanel::new(),
+             preview: Preview::default(),
+             plugins: crate::plugins::Plugins::new(
+-                eframe::storage_dir("Tror").map(|dir| dir.join("plugins")),
++                crate::system::preview_profile::storage_dir().map(|dir| dir.join("plugins")),
+                 start.plugins_off,
+             ),
+             console_shown: false,
+@@ -475,9 +475,7 @@ impl TrorApp {
+         crate::widgets::set_columns(app.settings.columns);
+         app.recover();
+         crate::system::update::cleanup();
+-        if app.settings.updates {
+-            app.update.rx = Some(crate::system::update::check());
+-        }
++        // This preview must not replace itself with the upstream editor build.
+         app.next_id = app.next_id.max(top);
+         if active < app.docs.len() {
+             app.active = active;
+diff --git a/src/console/mod.rs b/src/console/mod.rs
+index eecc88e49b09f94a23c3dd1ef62ad7feb0b9ef8a..8fd6772aff5a895058660ba264f8c9236a71a8c7 100644
+--- a/src/console/mod.rs
++++ b/src/console/mod.rs
+@@ -158,7 +158,7 @@ impl ConsolePanel {
+     }
+ 
+     pub fn new(recent: Vec<String>) -> Self {
+-        let path = eframe::storage_dir("Tror").map(|dir| dir.join("connections.json"));
++        let path = crate::system::preview_profile::storage_dir().map(|dir| dir.join("connections.json"));
+         Self {
+             store: Store::load(path),
+             store_seen: Store::generation(),
+diff --git a/src/db/mod.rs b/src/db/mod.rs
+index 1b1795b9baa9c7d05d5bc33d71cad70ec09a84da..1d1cfb097a751599506d4010070522144dd585d7 100644
+--- a/src/db/mod.rs
++++ b/src/db/mod.rs
+@@ -423,7 +423,7 @@ fn unguarded(sql: &str) -> bool {
+ 
+ impl DbPanel {
+     pub fn new() -> Self {
+-        let path = eframe::storage_dir("Tror").map(|dir| dir.join("connections.json"));
++        let path = crate::system::preview_profile::storage_dir().map(|dir| dir.join("connections.json"));
+         Self {
+             store: Store::load(path),
+             store_seen: Store::generation(),
+@@ -470,7 +470,7 @@ impl DbPanel {
+         let profile = self.profile.clone();
+         self.history
+             .get_or_insert_with(|| {
+-                History::load(eframe::storage_dir("Tror").map(|d| d.join("db_history.json")))
++                History::load(crate::system::preview_profile::storage_dir().map(|d| d.join("db_history.json")))
+             })
+             .push(&profile, &sql);
+         self.send(Cmd::Query(sql, source));
+@@ -1178,7 +1178,7 @@ impl DbPanel {
+                             ui.ctx().request_repaint();
+                         }
+                         let history = self.history.get_or_insert_with(|| {
+-                            History::load(eframe::storage_dir("Tror").map(|d| d.join("db_history.json")))
++                            History::load(crate::system::preview_profile::storage_dir().map(|d| d.join("db_history.json")))
+                         });
+                         let recent: Vec<String> = history.recent(&self.profile).take(40).map(str::to_owned).collect();
+                         let clock = crate::widgets::icon_button(ui, pal, crate::widgets::Icon::History);
+diff --git a/src/main.rs b/src/main.rs
+index 4dccbfbb844800a35aadd1dc65077a5e27f9b6b6..865fe2de99c97b70536a402d1c9c8a5aac6e1b34 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -47,7 +47,7 @@ fn main() -> eframe::Result {
+     let options = eframe::NativeOptions {
+         viewport: egui::ViewportBuilder::default()
+             .with_title("TrorPad")
+-            .with_app_id("tror")
++            .with_app_id(system::preview_profile::ID)
+             .with_inner_size([1100.0, 720.0])
+             .with_min_inner_size([480.0, 320.0])
+             .with_drag_and_drop(true)
+@@ -58,7 +58,7 @@ fn main() -> eframe::Result {
+         ..Default::default()
+     };
+     eframe::run_native(
+-        "Tror",
++        "Trobsidian for windows",
+         options,
+         Box::new(|cc| Ok(Box::new(app::TrorApp::new(cc)))),
+     )
+diff --git a/src/plugins/wasm.rs b/src/plugins/wasm.rs
+index 911ec714228a62c00c2804f4ce756f66d490e0fe..1b7d431e2e69d46e786f06fe2798197141803bca 100644
+--- a/src/plugins/wasm.rs
++++ b/src/plugins/wasm.rs
+@@ -548,7 +548,7 @@ fn storage_load(path: &Path) -> serde_json::Map<String, Value> {
+ }
+ 
+ fn store() -> crate::remote::Store {
+-    crate::remote::Store::load(eframe::storage_dir("Tror").map(|d| d.join("connections.json")))
++    crate::remote::Store::load(crate::system::preview_profile::storage_dir().map(|d| d.join("connections.json")))
+ }
+ 
+ fn request(host: &mut Host, method: &str, params: &Value) -> Result<Value, String> {
+diff --git a/src/prefs/mod.rs b/src/prefs/mod.rs
+index 1e1dacc82e2cb4a3e076b07df06cbfb258327353..0dfe586ab9f7859ef66f7b26c39280e61136c4bc 100644
+--- a/src/prefs/mod.rs
++++ b/src/prefs/mod.rs
+@@ -1316,7 +1316,7 @@ impl Settings {
+             tr!("Для переносной версии на флешке. Пароли в файле замаскированы, но не зашифрованы."),
+         );
+         if in_file != self.passwords_in_file {
+-            let path = eframe::storage_dir("Tror").map(|dir| dir.join("connections.json"));
++            let path = crate::system::preview_profile::storage_dir().map(|dir| dir.join("connections.json"));
+             match crate::remote::Store::switch_vault(path, in_file) {
+                 Ok(()) => self.passwords_in_file = in_file,
+                 Err(e) => {
+diff --git a/src/remote/mod.rs b/src/remote/mod.rs
+index c7110233be093d168f43824eed59e7957f1c04e8..cf29f069747c02c56942476e76a2d780ca22260c 100644
+--- a/src/remote/mod.rs
++++ b/src/remote/mod.rs
+@@ -59,7 +59,7 @@ const KEEPALIVE: Duration = Duration::from_secs(25);
+ const CHECK_LIMIT: u64 = 8 * 1024 * 1024;
+ 
+ pub fn backups_dir() -> Option<PathBuf> {
+-    eframe::storage_dir("Tror").map(|dir| dir.join("backups"))
++    crate::system::preview_profile::storage_dir().map(|dir| dir.join("backups"))
+ }
+ 
+ pub fn backup(profile: &str, path: &str, data: &[u8]) -> Result<PathBuf, String> {
+diff --git a/src/remote/panel/mod.rs b/src/remote/panel/mod.rs
+index d46563c7817414db9c1f2e315093ae52abe45d35..5219b8a1a6f1aae99d9ad213cb82614db20929f8 100644
+--- a/src/remote/panel/mod.rs
++++ b/src/remote/panel/mod.rs
+@@ -287,7 +287,7 @@ const DEFAULT_EXCLUDES: &str = "bitrix/cache, bitrix/managed_cache, bitrix/stack
+ 
+ impl RemotePanel {
+     pub fn new(id: u8) -> Self {
+-        let path = eframe::storage_dir("Tror").map(|dir| dir.join("connections.json"));
++        let path = crate::system::preview_profile::storage_dir().map(|dir| dir.join("connections.json"));
+         let store = Store::load(path);
+         Self {
+             visible: false,
+diff --git a/src/remote/ssh.rs b/src/remote/ssh.rs
+index 82af56aefe18b5c34a37401578f357458ef452fe..e8047fa66d08e4d853c77648052121965c743010 100644
+--- a/src/remote/ssh.rs
++++ b/src/remote/ssh.rs
+@@ -99,7 +99,7 @@ pub(super) fn tcp(profile: &Profile) -> Result<TcpStream, String> {
+ }
+ 
+ fn hop(profile: &Profile, jump: &str) -> Result<TcpStream, String> {
+-    let store = Store::load(eframe::storage_dir("Tror").map(|dir| dir.join("connections.json")));
++    let store = Store::load(crate::system::preview_profile::storage_dir().map(|dir| dir.join("connections.json")));
+     let mut via = store
+         .find::<Profile>(jump)
+         .filter(|p| p.protocol == Protocol::Sftp)
+diff --git a/src/remote/tests.rs b/src/remote/tests.rs
+index ba238dd8dcf2797cc087fde438a3d678e6f26bb9..ad4a9d0f254d000f95e6c1cd1cb947beb86f7cf3 100644
+--- a/src/remote/tests.rs
++++ b/src/remote/tests.rs
+@@ -1102,7 +1102,7 @@ fn live_jump_host_reaches_the_target() {
+         return;
+     };
+     unsafe { std::env::set_var("XDG_DATA_HOME", data) };
+-    let store = Store::load(eframe::storage_dir("Tror").map(|dir| dir.join("connections.json")));
++    let store = Store::load(crate::system::preview_profile::storage_dir().map(|dir| dir.join("connections.json")));
+     let profile = store.find::<Profile>("zjump").cloned().unwrap();
+     assert_eq!(profile.tune.jump, "local");
+     let known = store.known_host(&profile.address());
+diff --git a/src/remote/vault.rs b/src/remote/vault.rs
+index 64f79d2e2bfd1d1a4d8fe7c2d406e93157a699d0..991825657d37c4738c73abae1a6d08f2eaef3caa 100644
+--- a/src/remote/vault.rs
++++ b/src/remote/vault.rs
+@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
+ use std::sync::Mutex;
+ use std::sync::atomic::{AtomicBool, Ordering};
+ 
+-const SERVICE: &str = "Tror";
++const SERVICE: &str = crate::system::preview_profile::ID;
+ const CHUNK: usize = 2000;
+ 
+ static IN_FILE: AtomicBool = AtomicBool::new(false);
+diff --git a/src/system/crash.rs b/src/system/crash.rs
+index 3bbfb52f4734b4af485a385fbf276df92ab7cc0e..0ca7e3aa98f7fb52cd8d8a4429bbff415f03c64f 100644
+--- a/src/system/crash.rs
++++ b/src/system/crash.rs
+@@ -1,7 +1,7 @@
+ use std::path::PathBuf;
+ 
+ pub fn dir() -> Option<PathBuf> {
+-    eframe::storage_dir("Tror").map(|d| d.join("crashes"))
++    crate::system::preview_profile::storage_dir().map(|d| d.join("crashes"))
+ }
+ 
+ pub fn install() {
+diff --git a/src/system/instance.rs b/src/system/instance.rs
+index 58a7c79bc502acd6035e7cf225fa77fa88ea92fc..1a58ac09a9994628f959a1d1be2db45b2eac9e1e 100644
+--- a/src/system/instance.rs
++++ b/src/system/instance.rs
+@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, channel};
+ use std::time::Duration;
+ 
+ fn file() -> Option<PathBuf> {
+-    eframe::storage_dir("Tror").map(|dir| dir.join("instance"))
++    crate::system::preview_profile::storage_dir().map(|dir| dir.join("instance"))
+ }
+ 
+ static OWN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+diff --git a/src/system/mod.rs b/src/system/mod.rs
+index d2c6c1d7b875150d05cdf1496d1a9c5b9676261d..e426743c8fe759243dacf271d8fafb4f4a270999 100644
+--- a/src/system/mod.rs
++++ b/src/system/mod.rs
+@@ -5,3 +5,4 @@ pub mod picker;
+ pub mod promise;
+ pub mod trace;
+ pub mod update;
++pub mod preview_profile;
+diff --git a/src/system/preview_profile.rs b/src/system/preview_profile.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a84f2ddb7d49dfd6929433874086bc2e8f519d50
+--- /dev/null
++++ b/src/system/preview_profile.rs
+@@ -0,0 +1,8 @@
++use std::path::PathBuf;
++
++// Fixed identity for the reversible preview bundle; never reuse the stock profile.
++pub const ID: &str = "trobsidian-for-windows-preview";
++
++pub fn storage_dir() -> Option<PathBuf> {
++    eframe::storage_dir(ID)
++}
+diff --git a/src/text/recover.rs b/src/text/recover.rs
+index 5df6dc7aa3140e84d6b472e0cfd548e00f8e6dc8..30a66bdf99977c170738e0b1a8f722edad56b325 100644
+--- a/src/text/recover.rs
++++ b/src/text/recover.rs
+@@ -32,7 +32,7 @@ pub fn fits(doc: &Document) -> bool {
+ }
+ 
+ pub fn dir() -> Option<PathBuf> {
+-    eframe::storage_dir("Tror").map(|dir| dir.join("recover"))
++    crate::system::preview_profile::storage_dir().map(|dir| dir.join("recover"))
+ }
+ 
+ impl Recovery {
