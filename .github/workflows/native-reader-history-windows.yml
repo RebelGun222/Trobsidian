@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           declare -A normalized=()
-          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch; do
+          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch docs/proposals/native-zip-install-gui-probe.patch; do
             patch="$GITHUB_WORKSPACE/.project-note-tree.patch"
             git show "HEAD:$tracked_patch" > "$patch"
             states="$(git apply --numstat "$patch")"
@@ -94,14 +94,14 @@ jobs:
         run: |
           cargo +1.100.1 build --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Test real note and navigation clicks with a scrolled reader
+      - name: Test real ZIP installation, reading limit, and scroll history
         shell: pwsh
         run: |
           $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
-          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -NoProject -ReaderHistory
+          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -NoProject -ReaderHistory -InstallZip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $check = Get-Content .reader-history-evidence/desktop-checks.json -Raw | ConvertFrom-Json
-          foreach ($flag in @('NoProject','EmptyFolderRow','ReaderHistory','SeparateBytesUnchanged','StockProfileUnchanged')) {
+          foreach ($flag in @('InstallFromZip','NoProject','EmptyFolderRow','ReaderHistory','ReadBoundary','SeparateBytesUnchanged','StockProfileUnchanged')) {
             if ($check.$flag -ne $true) { throw "Missing native reader check: $flag" }
           }
       - name: Recheck note tree without changing the open TrorPad project

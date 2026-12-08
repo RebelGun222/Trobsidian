@@ -1,10 +1,11 @@
-param([switch]$NativeVault,[switch]$NoProject,[switch]$ReaderHistory)
+param([switch]$NativeVault,[switch]$NoProject,[switch]$ReaderHistory,[switch]$InstallZip)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
   throw 'Desktop smoke runs on a disposable GitHub-hosted runner'
 }
 $root = (Get-Location).Path
 if ($ReaderHistory -and (!$NativeVault -or !$NoProject)) { throw 'ReaderHistory requires NativeVault and NoProject' }
+if ($InstallZip -and (!$NativeVault -or !$NoProject)) { throw 'InstallZip requires NativeVault and NoProject' }
 $evidenceName = if ($ReaderHistory) { '.reader-history-evidence' } elseif ($NoProject) { '.vault-no-project-evidence' } elseif ($NativeVault) { '.vault-evidence' } else { '.tree-evidence' }
 $out = Join-Path $root $evidenceName
 $bin = Join-Path $env:RUNNER_TEMP ("trobsidian-" + $evidenceName.TrimStart('.'))
@@ -55,9 +56,14 @@ try {
   $pluginHash = (Get-FileHash $zip -Algorithm SHA256).Hash
   $pluginHash | Set-Content (Join-Path $out 'plugin-sha256.txt')
   Write-Output "Plugin package SHA256: $pluginHash"
-  New-Item -ItemType Directory -Force $pluginDir | Out-Null
-  Expand-Archive -Path $zip -DestinationPath $pluginDir -Force
-  $manifest = Get-Content (Join-Path $pluginDir 'plugin.json') -Raw | ConvertFrom-Json
+  if ($InstallZip) {
+    if (Test-Path -LiteralPath $pluginDir) { throw 'ZIP install requires a clean preview profile' }
+    $manifest = Get-Content (Join-Path $root 'plugin.json') -Raw | ConvertFrom-Json
+  } else {
+    New-Item -ItemType Directory -Force $pluginDir | Out-Null
+    Expand-Archive -Path $zip -DestinationPath $pluginDir -Force
+    $manifest = Get-Content (Join-Path $pluginDir 'plugin.json') -Raw | ConvertFrom-Json
+  }
   if ($manifest.id -ne 'trobsidian' -or $manifest.version -ne $version) { throw 'Unexpected plugin baseline' }
   Write-Output "Plugin package SHA256: $((Get-FileHash $zip).Hash)"
   node tests/reference/fixture.mjs create $vault | Set-Content (Join-Path $out 'before.json')
@@ -78,6 +84,16 @@ try {
       $body = 1..60 | ForEach-Object { "Длинная строка синтетической заметки $_. Проверка прокрутки внутри Trobsidian.", '' }
       @('# Длинная заметка А','') + $body | Set-Content -Encoding utf8 (Join-Path $separateB 'Чтение А.md')
       @('# Длинная заметка Б','') + $body | Set-Content -Encoding utf8 (Join-Path $separateB 'Чтение Б.md')
+      $prefix = "# Граница 512 КиБ`n`n"
+      $tail = "## Конец граничной заметки`n"
+      $padding = 512*1024 - [Text.Encoding]::UTF8.GetByteCount($prefix + $tail)
+      $boundary = $prefix + ("`n" * $padding) + $tail
+      $exactPath = Join-Path $separateB 'Я-граница.MARKDOWN'
+      $overPath = Join-Path $separateB 'Я-превышение.md'
+      [IO.File]::WriteAllBytes($exactPath,[Text.Encoding]::UTF8.GetBytes($boundary))
+      [IO.File]::WriteAllBytes($overPath,[Text.Encoding]::UTF8.GetBytes($boundary + "`n"))
+      if ((Get-Item -LiteralPath $exactPath).Length -ne 524288 -or
+          (Get-Item -LiteralPath $overPath).Length -ne 524289) { throw 'Incorrect boundary fixture size' }
     }
     '# Только проект' | Set-Content -Encoding utf8 (Join-Path $vault 'Версия.md')
     $separateBefore = (Profile-Hashes $separateB) + (Profile-Hashes $separateC)
@@ -175,6 +191,10 @@ public static class Stage0Ui {
     System.Threading.Thread.Sleep(120);
     mouse_event(0x800,0,0,unchecked((uint)delta),UIntPtr.Zero);
     return true;
+  }
+  public static bool MoveInside(IntPtr hwnd,int x,int y) {
+    Point p=new Point{x=x,y=y};
+    return GetForegroundWindow()==hwnd && ClientToScreen(hwnd,ref p) && SetCursorPos(p.x,p.y);
   }
   public static void Click(IntPtr hwnd,int x,int y,int times) {
     Point p=new Point{x=x,y=y};if(!ClientToScreen(hwnd,ref p))throw new Exception("client origin");
@@ -318,8 +338,80 @@ public static class Stage0Ui {
       Write-Output "One click rendered '$heading' from '$folder' inside Trobsidian."
     }
 
+    function Install-ThroughMenu {
+      if (Test-Path -LiteralPath $pluginDir) { throw 'Plugin was installed before the menu test' }
+      Click-Probe 'install-ui' 'plugins'
+      Click-Probe 'install-ui' 'manage'
+      Click-Probe 'install-ui' 'zip'
+      $dialog = [IntPtr]::Zero
+      for ($i=0; $i -lt 35; $i++) {
+        $front = [Stage0Ui]::GetForegroundWindow()
+        if ($front -ne $h -and [Stage0Ui]::ClassName($front) -eq '#32770' -and [Stage0Ui]::Pid($front) -eq $app.Id) {
+          $dialog = $front
+          break
+        }
+        Start-Sleep -Milliseconds 250
+      }
+      if ($dialog -eq [IntPtr]::Zero) {
+        Capture 'install-zip-picker-missing.png'
+        throw 'Install from ZIP did not open an owned file picker'
+      }
+      Capture 'install-01-file-picker.png' $dialog
+      [System.Windows.Forms.SendKeys]::SendWait('%n')
+      Write-ClipboardText ([IO.Path]::GetFullPath($zip))
+      [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+      for ($i=0; $i -lt 30 -and [Stage0Ui]::GetForegroundWindow() -ne $h; $i++) {
+        Start-Sleep -Milliseconds 250
+      }
+      if ([Stage0Ui]::GetForegroundWindow() -ne $h) {
+        Capture 'install-file-picker-not-closed.png' $dialog
+        throw 'The preview did not regain focus after choosing the ZIP'
+      }
+      if (![Stage0Ui]::MoveInside($h,7,70)) { throw 'Could not restore the pointer after the file picker' }
+      Start-Sleep -Milliseconds 300
+      $confirm = Read-Probe 'install-ui' 'confirm'
+      if (Test-Path -LiteralPath $pluginDir) { throw 'Archive was installed before user confirmation' }
+      Capture 'install-02-confirmation.png'
+      Click $confirm.X $confirm.Y
+
+      $manifestPath = Join-Path $pluginDir 'plugin.json'
+      for ($i=0; $i -lt 30 -and !(Test-Path -LiteralPath $manifestPath); $i++) {
+        Start-Sleep -Milliseconds 250
+      }
+      if (!(Test-Path -LiteralPath $manifestPath)) {
+        Capture 'install-confirm-no-plugin.png'
+        throw 'The native installer did not install the candidate'
+      }
+      $actual = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+      if ($actual.id -cne 'trobsidian' -or $actual.version -cne $version -or
+          $actual.wasm -cne 'plugin.wasm') { throw 'Unexpected installed plugin identity' }
+      $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+      try {
+        foreach ($name in @('plugin.json','plugin.wasm')) {
+          $entry = $archive.GetEntry($name)
+          if ($null -eq $entry) { throw "Missing $name in checked candidate" }
+          $stream = $entry.Open()
+          try { $expected = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+          finally { $stream.Dispose() }
+          if ((Get-FileHash -LiteralPath (Join-Path $pluginDir $name) -Algorithm SHA256).Hash -cne $expected) {
+            throw "Installed $name differs from verified archive"
+          }
+        }
+      } finally { $archive.Dispose() }
+      if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -cne $pluginHash) { throw 'Installer changed the source ZIP' }
+      Capture 'install-03-plugin-installed.png'
+      Click-Probe 'install-ui' 'close-manager'
+      Write-Output 'Installed plugin.json and plugin.wasm match the tested ZIP exactly.'
+    }
+
     function Vault-Dialog([string]$path, [switch]$Cancel) {
-      Click-Probe 'button' 'choose_vault_folder'
+      # A shell modal steals mouse tracking. Re-enter the actual widget from
+      # a different client position even if the previous dialog used that same button.
+      if (![Stage0Ui]::MoveInside($h,7,70)) { throw 'Could not restore the editor mouse position' }
+      Start-Sleep -Milliseconds 300
+      $choice = Read-Probe 'button' 'choose_vault_folder'
+      Write-Output "Opening system folder picker via tracked button at $($choice.X),$($choice.Y); cancel=$Cancel."
+      Click $choice.X $choice.Y
       $dialog = [IntPtr]::Zero
       for ($i=0; $i -lt 35; $i++) {
         $front = [Stage0Ui]::GetForegroundWindow()
@@ -456,11 +548,14 @@ public static class Stage0Ui {
     }
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
+      if ($InstallZip) { $noProjectReport.InstallFromZip = $false }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
         $noProjectReport.ReaderHistory = $false
+        $noProjectReport.ReadBoundary = $false
       }
       try {
+        if ($InstallZip) { Install-ThroughMenu }
         Click 359 18
         Click 379 51
         $null = Read-Probe 'heading' 'Trobsidian'
@@ -469,6 +564,7 @@ public static class Stage0Ui {
         $null = Read-Probe 'heading' 'Отдельная база Б'
         Capture 'no-project-vault-open.png'
         $noProjectReport.NoProject = $true
+        if ($InstallZip) { $noProjectReport.InstallFromZip = $true }
         if ($ReaderHistory) {
           # The stock fixture contains only a PNG in this folder. In the notes
           # tree it must be a folder label, never a selectable Markdown leaf.
@@ -483,6 +579,16 @@ public static class Stage0Ui {
           $noProjectReport.EmptyFolderRow = $true
           Test-ReaderHistory
           $noProjectReport.ReaderHistory = $true
+          Click-Probe 'leaf' 'n:Я-граница.MARKDOWN'
+          $null = Read-Probe 'heading' 'Граница 512 КиБ'
+          $null = Read-Probe 'heading' 'Конец граничной заметки'
+          Capture 'boundary-01-exact-size.png'
+          $beforeTooLarge = Log-Size
+          Click-Probe 'leaf' 'n:Я-превышение.md'
+          $null = Read-Probe 'read-error' 'Не удалось открыть «Я-превышение.md». Проверьте путь, UTF-8 и размер (до 512 КБ).' -afterChars $beforeTooLarge
+          $null = Read-Probe 'heading' 'Конец граничной заметки' -afterChars $beforeTooLarge
+          Capture 'boundary-02-over-limit-preserves-note.png'
+          $noProjectReport.ReadBoundary = $true
         }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
         $noProjectReport.SeparateBytesUnchanged = $true

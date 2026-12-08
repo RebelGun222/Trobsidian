@@ -1,0 +1,98 @@
+diff --git a/src/app/menu.rs b/src/app/menu.rs
+index d48b441..ec40162 100644
+--- a/src/app/menu.rs
++++ b/src/app/menu.rs
+@@ -473,7 +473,7 @@ impl TrorApp {
+                     }
+                 });
+             });
+-            ui.menu_button(tr!("Плагины"), |ui| {
++            let plugin_menu = ui.menu_button(tr!("Плагины"), |ui| {
+                 ui.set_min_width(260.0);
+                 for (index, plugin) in self.plugins.external() {
+                     let shortcut = crate::system::keys::shortcut_label(&plugin.shortcut);
+@@ -518,7 +518,9 @@ impl TrorApp {
+                     ui.weak(tr!("Плагинов пока нет"));
+                 }
+                 ui.separator();
+-                if item(ui, tr!("Управление плагинами…"), "", true) {
++                let manage = ui.add_enabled(true, Button::new(tr!("Управление плагинами…")).shortcut_text(""));
++                super::plugins::trace_tree_probe(ui, "install-ui", "manage", manage.rect);
++                if manage.clicked() {
+                     actions.push(Action::PluginsManage);
+                 }
+                 if item(ui, tr!("Открыть папку плагинов"), "", true) {
+@@ -528,6 +530,7 @@ impl TrorApp {
+                     actions.push(Action::PluginsReload);
+                 }
+             });
++            super::plugins::trace_tree_probe(ui, "install-ui", "plugins", plugin_menu.response.rect);
+             ui.menu_button(tr!("Справка"), |ui| {
+                 ui.set_min_width(220.0);
+                 if item(ui, tr!("Справка TrorPad"), &key("help"), true) {
+diff --git a/src/app/plugins/manager.rs b/src/app/plugins/manager.rs
+index 57fac0c..9d7562d 100644
+--- a/src/app/plugins/manager.rs
++++ b/src/app/plugins/manager.rs
+@@ -179,7 +179,9 @@ impl TrorApp {
+                     if ui.add(Button::new(tr!("Открыть папку"))).clicked() {
+                         open_dir = dir.clone();
+                     }
+-                    if ui.add(crate::widgets::primary(tr!("Установить из zip…"), pal)).lit(ui).clicked() {
++                    let zip_button = ui.add(crate::widgets::primary(tr!("Установить из zip…"), pal)).lit(ui);
++                    super::ui::trace_tree_probe(ui, "install-ui", "zip", zip_button.rect);
++                    if zip_button.clicked() {
+                         pick_zip = true;
+                     }
+                 });
+@@ -227,7 +229,11 @@ impl TrorApp {
+                         }
+                         ui.add_space(8.0);
+                         ui.horizontal(|ui| {
+-                            if dialog_button(ui, pal, if exists { tr!("Обновить") } else { tr!("Установить") }, true) {
++                            let label = if exists { tr!("Обновить") } else { tr!("Установить") };
++                            let confirm = ui.add(crate::widgets::primary(label, pal)
++                                .min_size(crate::widgets::ACTION)).lit(ui);
++                            super::ui::trace_tree_probe(ui, "install-ui", "confirm", confirm.rect);
++                            if confirm.clicked() {
+                                 do_install = Some(true);
+                             }
+                             if dialog_button(ui, pal, tr!("Отмена"), false) {
+@@ -389,7 +395,10 @@ impl TrorApp {
+             });
+             }
+             ui.add_space(10.0);
+-            if dialog_button(ui, pal, tr!("Закрыть"), false) {
++            let close_button = ui.add(crate::widgets::secondary(tr!("Закрыть"), pal)
++                .min_size(crate::widgets::ACTION));
++            super::ui::trace_tree_probe(ui, "install-ui", "close-manager", close_button.rect);
++            if close_button.clicked() {
+                 close = true;
+             }
+         });
+diff --git a/src/app/plugins/mod.rs b/src/app/plugins/mod.rs
+index de3fed1..93d9cfb 100644
+--- a/src/app/plugins/mod.rs
++++ b/src/app/plugins/mod.rs
+@@ -12,7 +12,7 @@ mod ui;
+ pub(in crate::app) use chat::Activity;
+ pub(in crate::app) use manager::{Manager, UpdateCheck};
+ pub(in crate::app) use peek::{Peek, status_items};
+-pub(in crate::app) use ui::{PluginDialog, PluginPanel};
++pub(in crate::app) use ui::{PluginDialog, PluginPanel, trace_tree_probe};
+ 
+ impl TrorApp {
+     pub(in crate::app) fn active_target(&self) -> Option<usize> {
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index af2ab65..12284a3 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -32,7 +32,7 @@ fn text_of(node: &Value, key: &str) -> String {
+ }
+ 
+ // Inert without the disposable GUI smoke process opt-in; emits hashes only.
+-fn trace_tree_probe(ui: &Ui, kind: &str, key: &str, rect: egui::Rect) {
++pub(in crate::app) fn trace_tree_probe(ui: &Ui, kind: &str, key: &str, rect: egui::Rect) {
+     use sha2::{Digest, Sha256};
+     static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+     if !*ACTIVE.get_or_init(|| std::env::var("TROR_TREE_SMOKE").as_deref() == Ok("1")) {
