@@ -1,0 +1,22 @@
+diff --git a/src/app/plugins/manager.rs b/src/app/plugins/manager.rs
+index dab5cb0..2f09ac9 100644
+--- a/src/app/plugins/manager.rs
++++ b/src/app/plugins/manager.rs
+@@ -219,7 +219,16 @@ impl TrorApp {
+                         } else {
+                             ui.label(tr!("Плагин просит разрешения:"));
+                             for p in &manifest.permissions {
+-                                ui.label(RichText::new(format!("• {}", permission(p))).color(pal.text));
++                                let description = permission(p);
++                                let label = ui.label(RichText::new(format!("• {description}")).color(pal.text));
++                                if matches!(p.as_str(), "fs" | "independent_vault") {
++                                    super::ui::trace_tree_probe(
++                                        ui,
++                                        "install-permission",
++                                        &format!("{p}:{description}"),
++                                        label.rect,
++                                    );
++                                }
+                             }
+                         }
+                         if !manifest.domains.is_empty() {

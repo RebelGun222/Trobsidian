@@ -452,6 +452,9 @@ public static class Stage0Ui {
         $cancel = Read-Probe 'install-ui' 'cancel-confirm' -afterChars $beforeCancelPrompt
         if (Test-Path -LiteralPath $pluginDir) { throw 'Archive was installed before user confirmation' }
         Capture 'action-A03-02-confirmation-before-cancel.png'
+        $null = Read-Probe 'install-permission' 'fs:read and write files in the open project folder' -afterChars $beforeCancelPrompt
+        $null = Read-Probe 'install-permission' 'independent_vault:read and list notes in a folder you choose (no write access)' -afterChars $beforeCancelPrompt
+        $flags.InstallPermissionLabels = $true
         Click-Physical $cancel.X $cancel.Y
         Require-NoInstall $pluginsBefore 'confirmation button'
         Capture 'action-A03-03-confirmation-cancelled.png'
@@ -801,6 +804,7 @@ public static class Stage0Ui {
         if ($Outline) {
           $noProjectReport.CancelZipPickerKeepsPlugins = $false
           $noProjectReport.CancelZipConfirmationKeepsPlugins = $false
+          $noProjectReport.InstallPermissionLabels = $false
         }
       }
       if ($Outline) {
