@@ -127,6 +127,10 @@ public static class Stage0Ui {
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $dpi = [Stage0Ui]::GetDpiForWindow($h)
     Write-Output "Editor $h, class $([Stage0Ui]::ClassName($h)), title $([Stage0Ui]::Title($h)), DPI $dpi, screen $screen"
+    $expectedDpi = if ($env:TROB_EXPECT_DPI) { [int]$env:TROB_EXPECT_DPI } else { 96 }
+    if ($expectedDpi -notin 96,120,144 -or $dpi -ne $expectedDpi) {
+      throw "Expected actual window DPI $expectedDpi, got $dpi"
+    }
     function Capture($name) {
       $r = New-Object Stage0Ui+Rect
       if (![Stage0Ui]::GetWindowRect($h,[ref]$r)) { throw 'Window not visible' }
@@ -272,6 +276,33 @@ public static class Stage0Ui {
       Capture ("failed-native-title-" + $stage + ".png")
       throw "Expected '$expected' at ${stage}; found '$title'"
     }
+    function Invoke-ResizeProbe($width,$height) {
+      $smallImage = "resize-${width}x${height}.png"
+      $wide = Last-SurfaceBounds
+      $resizeCreated = Count-State 'created'
+      $resizeServed = Count-State 'served embedded HTML'
+      Set-TestWindowSize $width $height
+      $narrowBounds = Last-SurfaceBounds
+      if (($wide.W-$narrowBounds.W) -lt 40 -or ($wide.H-$narrowBounds.H) -lt 40) {
+        throw 'Shrinking the editor did not shrink both WebView dimensions'
+      }
+      Require-PaintedSurface $smallImage
+      Require-DockClipping $smallImage $narrowBounds
+      Set-TestWindowSize 960 700
+      $restored = Last-SurfaceBounds
+      if ([Math]::Abs($wide.W-$restored.W) -gt 3 -or [Math]::Abs($wide.H-$restored.H) -gt 3) {
+        throw 'Restoring the editor did not restore the WebView size'
+      }
+      Require-PaintedSurface 'resize-960x700.png'
+      Require-DockClipping 'resize-960x700.png' $restored
+      if ((Count-State 'created') -ne $resizeCreated -or
+          (Count-State 'served embedded HTML') -ne $resizeServed) { throw 'Resizing recreated or reloaded WebView' }
+      Write-Output "Resize verified: $($wide.W)x$($wide.H) -> $($narrowBounds.W)x$($narrowBounds.H) -> $($restored.W)x$($restored.H)."
+    }
+    function Require-FixtureUnchanged {
+      node tests/reference/fixture.mjs verify $vault | Set-Content (Join-Path $out 'after.json')
+      if ($LASTEXITCODE -ne 0 -or (Get-FileHash $php).Hash -ne $phpSha) { throw 'Native file changed' }
+    }
     Capture '01-native.png'
     Click 359 18
     Capture '01a-plugins-menu.png'
@@ -281,6 +312,39 @@ public static class Stage0Ui {
     Require-State 'visible' 1
     Require-State 'served embedded HTML' 1
     Require-PaintedSurface '02-visible-with-native-tabs.png'
+    if ($dpi -ne 96) {
+      $firstInstance = Count-State 'created'
+      $hidden = Count-State 'hidden'
+      Click 359 18
+      Require-State 'hidden' ($hidden+1)
+      Capture '03-menu-hides-child.png'
+      $visible = Count-State 'visible'
+      [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+      Require-State 'visible' ($visible+1)
+      $hidden = Count-State 'hidden'
+      $phpTabX = if ($dpi -eq 120) { 320 } else { 435 }
+      [Stage0Ui]::Click($h,$phpTabX,[int](53*$dpi/96.0),1)
+      Require-State 'hidden' ($hidden+1)
+      for ($i=0; $i -lt 12; $i++) {
+        if ([Stage0Ui]::Title($h) -match '^Index\.php') { break }
+        Start-Sleep -Milliseconds 250
+      }
+      if ([Stage0Ui]::Title($h) -notmatch '^Index\.php') {
+        Capture 'failed-native-php.png'
+        throw "Expected native PHP at DPI $dpi, got $([Stage0Ui]::Title($h))"
+      }
+      Capture '05-php-hides-child.png'
+      $visible = Count-State 'visible'
+      Click 359 18
+      Click 379 51
+      Require-State 'visible' ($visible+1)
+      if ((Count-State 'created') -ne $firstInstance) { throw 'Switching panes recreated the scaled child' }
+      Require-PaintedSurface '06-returns-to-child.png'
+      Invoke-ResizeProbe 800 580
+      Require-FixtureUnchanged
+      Write-Output "Actual DPI ${dpi}: scaled WebView remained inside its dock and reused the same child."
+      return
+    }
     Click 500 254
     Write-ClipboardText 'Проверка панели'
     Require-FocusedText 'Проверка панели' 'embedded-first' -Exact
@@ -318,29 +382,9 @@ public static class Stage0Ui {
     Require-PaintedSurface '06-returns-to-child.png'
     Click 500 254
     Require-FocusedText 'Проверка панели' 'embedded-return' -Exact
-    $wide = Last-SurfaceBounds
-    $resizeCreated = Count-State 'created'
-    $resizeServed = Count-State 'served embedded HTML'
-    Set-TestWindowSize 760 560
-    $narrowBounds = Last-SurfaceBounds
-    if (($wide.W-$narrowBounds.W) -lt 40 -or ($wide.H-$narrowBounds.H) -lt 40) {
-      throw 'Shrinking the editor did not shrink both WebView dimensions'
-    }
-    Require-PaintedSurface 'resize-760x560.png'
-    Require-DockClipping 'resize-760x560.png' $narrowBounds
-    Set-TestWindowSize 960 700
-    $restored = Last-SurfaceBounds
-    if ([Math]::Abs($wide.W-$restored.W) -gt 3 -or [Math]::Abs($wide.H-$restored.H) -gt 3) {
-      throw 'Restoring the editor did not restore the WebView size'
-    }
-    Require-PaintedSurface 'resize-960x700.png'
-    Require-DockClipping 'resize-960x700.png' $restored
-    if ((Count-State 'created') -ne $resizeCreated -or
-        (Count-State 'served embedded HTML') -ne $resizeServed) { throw 'Resizing recreated or reloaded WebView' }
+    Invoke-ResizeProbe 760 560
     Click 500 254
     Require-FocusedText 'Проверка панели' 'embedded-resized' -Exact
-    Write-Output "Resize verified: $($wide.W)x$($wide.H) -> $($narrowBounds.W)x$($narrowBounds.H) -> $($restored.W)x$($restored.H)."
-
     $initialCreated = Count-State 'created'
     $initialClosed = Count-State 'closed'
     $initialServed = Count-State 'served embedded HTML'
@@ -368,8 +412,7 @@ public static class Stage0Ui {
     Capture '07-native-unsaved-after-cycles.png'
     Write-Output 'Thirty close/reopen cycles painted one page each; unsaved native text survived.'
 
-    node tests/reference/fixture.mjs verify $vault | Set-Content (Join-Path $out 'after.json')
-    if ($LASTEXITCODE -ne 0 -or (Get-FileHash $php).Hash -ne $phpSha) { throw 'Native file changed' }
+    Require-FixtureUnchanged
     Write-Output 'Native menu and PHP switch hid the local child; switching back reused one instance.'
   } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }
 } finally { Stop-Transcript }

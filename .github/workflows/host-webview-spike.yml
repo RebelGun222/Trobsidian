@@ -10,6 +10,16 @@ jobs:
   windows-layout-spike:
     runs-on: windows-2025
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scale: 100
+            dpi: 96
+          - scale: 125
+            dpi: 120
+          - scale: 150
+            dpi: 144
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +69,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo +1.100.1 build --locked --features trobsidian-webview-spike
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify native menu and PHP hide the embedded local page
+      - name: Select Windows display scale in Settings
+        if: matrix.scale != 100
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -STA -File ./.github/smoke/select-windows-scale.ps1 -Scale ${{ matrix.scale }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify WebView clipping at measured Windows DPI
+        env:
+          TROB_EXPECT_DPI: ${{ matrix.dpi }}
         shell: pwsh
         run: |
           $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
@@ -68,7 +86,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-embedded-surface-evidence
-          path: .webview-evidence/
+          name: windows-embedded-surface-evidence-${{ matrix.scale }}
+          path: |
+            .webview-evidence/
+            .dpi-evidence/
           include-hidden-files: true
           if-no-files-found: warn
