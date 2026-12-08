@@ -9,9 +9,13 @@ function Get-LayoutEvidence($list) {
     [pscustomobject]@{ Language=$entry.LanguageTag; InputTips=@($entry.InputMethodTips) }
   }
 }
-function Test-RequiredTip($list,[string]$language,[string]$tip) {
-  $entry = @($list | Where-Object { $_.LanguageTag -eq $language })
-  return ($entry.Count -eq 1 -and $tip -in @($entry[0].InputMethodTips))
+function Test-RequiredTip($list,[string]$tip) {
+  # Windows can canonicalize ru-RU to ru. The full language/layout TIP
+  # identifies the physical mapping, not the language-list display label.
+  foreach ($entry in $list) {
+    if ($tip -in @($entry.InputMethodTips)) { return $true }
+  }
+  return $false
 }
 # Don't depend on the language list or default input method of the runner image.
 $before = @(Get-LayoutEvidence (Get-WinUserLanguageList))
@@ -25,8 +29,8 @@ Set-WinUserLanguageList -LanguageList $requested -Force
 $ready = $false
 for ($n=0; $n -lt 12; $n++) {
   $active = Get-WinUserLanguageList
-  if ((Test-RequiredTip $active 'en-US' '0409:00000409') -and
-      (Test-RequiredTip $active 'ru-RU' '0419:00000419')) {
+  if ((Test-RequiredTip $active '0409:00000409') -and
+      (Test-RequiredTip $active '0419:00000419')) {
     $ready = $true
     break
   }

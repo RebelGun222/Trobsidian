@@ -91,6 +91,11 @@ public static class Stage0Ui {
     uint thread=GetWindowThreadProcessId(hwnd,out uint process);
     return thread==0 ? 0 : LanguageId(GetKeyboardLayout(thread));
   }
+  public static string LoadedLayoutLanguages() {
+    var layouts=new IntPtr[GetKeyboardLayoutList(0,null)];
+    int count=GetKeyboardLayoutList(layouts.Length,layouts);
+    return String.Join(",",Array.ConvertAll(layouts,l => LanguageId(l).ToString("X4")),0,count);
+  }
   public static bool RequestLanguage(IntPtr host,string klid,int lang) {
     var hwnd=FocusInside(host);
     if(hwnd==IntPtr.Zero) return false;
@@ -416,7 +421,10 @@ public static class Stage0Ui {
     }
     function Switch-ProbeLayout($klid,$lang,$label) {
       if ([Stage0Ui]::FocusLanguage($h) -ne $lang) {
-        if (![Stage0Ui]::RequestLanguage($h,$klid,$lang)) { throw "Cannot request input layout $label" }
+        if (![Stage0Ui]::RequestLanguage($h,$klid,$lang)) {
+          Capture "layout-failed-$label.png"
+          throw "Cannot request input layout $label (loaded LANGIDs: $([Stage0Ui]::LoadedLayoutLanguages()); focus: $([Stage0Ui]::DescribeFocus($h)))"
+        }
         for ($i=0; $i -lt 12; $i++) {
           if ([Stage0Ui]::FocusLanguage($h) -eq $lang) { break }
           Start-Sleep -Milliseconds 200
