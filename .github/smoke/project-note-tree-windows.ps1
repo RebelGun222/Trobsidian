@@ -579,9 +579,11 @@ public static class Stage0Ui {
           $noProjectReport.EmptyFolderRow = $true
           Test-ReaderHistory
           $noProjectReport.ReaderHistory = $true
+          $boundaryWait = [Diagnostics.Stopwatch]::StartNew()
           Click-Probe 'leaf' 'n:Я-граница.MARKDOWN'
           $null = Read-Probe 'heading' 'Граница 512 КиБ'
           $null = Read-Probe 'heading' 'Конец граничной заметки'
+          Write-Output "Exact-limit note displayed both headings within $($boundaryWait.ElapsedMilliseconds) ms of starting the click."
           Capture 'boundary-01-exact-size.png'
           $beforeTooLarge = Log-Size
           Click-Probe 'leaf' 'n:Я-превышение.md'
