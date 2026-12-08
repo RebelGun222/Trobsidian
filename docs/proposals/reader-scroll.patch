@@ -1,0 +1,236 @@
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 94ac982..957e710 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -427,6 +427,65 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+     }
+ }
+ 
++#[path = "workspace_reader_scroll.rs"]
++mod workspace_reader_scroll;
++
++fn workspace_column_scroll(
++    ui: &mut Ui,
++    key: u64,
++    name: &str,
++    height: f32,
++    restored_y: Option<f32>,
++    contents: impl FnOnce(&mut Ui),
++) -> f32 {
++    let salt = ("plugin-workspace-scroll", key, name);
++    let mut scroll = ScrollArea::vertical()
++        .id_salt(salt)
++        .max_height(height)
++        .auto_shrink([false, false]);
++    if let Some(y) = restored_y {
++        // A new page must not inherit the previous page's momentum or pending target.
++        let id = ui.make_persistent_id(egui::IdSalt::new(salt));
++        egui::scroll_area::State::default().store(ui.ctx(), id);
++        scroll = scroll.vertical_scroll_offset(y);
++    }
++    scroll.show(ui, contents).state.clamped_offset().y
++}
++
++#[cfg(test)]
++mod reader_scroll_widget_tests {
++    use super::*;
++    use workspace_reader_scroll::ReaderScroll;
++
++    #[test]
++    fn egui_reader_restores_an_existing_page_without_leaking_its_offset_to_new_notes() {
++        let ctx = egui::Context::default();
++        let mut state = ReaderScroll::default();
++        let mut frame = |scope: &str, page: &str, simulated_scroll: Option<f32>| {
++            let frame_input = egui::RawInput {
++                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 360.0))),
++                ..Default::default()
++            };
++            let mut observed = 0.0;
++            let target = state.enter(scope, page).or(simulated_scroll);
++            let mut output = ctx.run_ui(frame_input, |ui| {
++                observed = workspace_column_scroll(ui, 8, "reader", 270.0, target, |ui| {
++                    ui.allocate_space(egui::vec2(220.0, 900.0));
++                });
++            });
++            // The test observes layout state only and intentionally has no GPU painter.
++            output.textures_delta.clear();
++            state.record(observed);
++            observed
++        };
++        assert_eq!(frame("grant1", "A.md", None), 0.0);
++        assert_eq!(frame("grant1", "A.md", Some(138.0)), 138.0);
++        assert_eq!(frame("grant1", "B.md", None), 0.0);
++        assert_eq!(frame("grant1", "A.md", None), 138.0);
++        assert_eq!(frame("grant2", "A.md", None), 0.0);
++    }
++}
++
+ fn workspace_split(
+     ui: &mut Ui,
+     pal: &Palette,
+@@ -434,6 +493,12 @@ fn workspace_split(
+     node: &mut Value,
+     out: &mut Vec<(String, Value)>,
+ ) {
++    let reader_key = (|| {
++        let raw = node.get("workspace_reader")?;
++        let scope = raw.get("scope")?.as_str().filter(|s| !s.is_empty() && s.len() <= 64)?;
++        let page = raw.get("page")?.as_str().filter(|s| s.len() <= 4096)?;
++        Some((scope.to_owned(), page.to_owned()))
++    })();
+     let Some([files, reader]) = node.get_mut("children")
+         .and_then(Value::as_array_mut).map(Vec::as_mut_slice) else { return };
+     let outer = ui.available_rect_before_wrap();
+@@ -443,21 +508,30 @@ fn workspace_split(
+     let body = outer.shrink(8.0);
+     let state = ui.scope_id().with(("plugin-workspace-reader-selected", key));
+     let mut reading = ui.data_mut(|d| d.get_temp::<bool>(state)).unwrap_or_default();
++    let scroll_id = ui.scope_id().with(("plugin-reader-scroll-v1", key));
++    let mut reading_scroll = ui.data_mut(|d| d.get_temp::<workspace_reader_scroll::ReaderScroll>(scroll_id)).unwrap_or_default();
+     let pane = |ui: &mut Ui, rect: egui::Rect, name: &str, content: &mut Value,
+-                events: &mut Vec<(String, Value)>| {
++                events: &mut Vec<(String, Value)>, restored_y: Option<f32>| {
+         if rect.width() < 4.0 || rect.height() < 4.0 {
+-            return;
++            return None;
+         }
+         let mut child = ui.new_child(egui::UiBuilder::new()
+             .id_salt(("plugin-workspace", key, name))
+             .max_rect(rect)
+             .layout(egui::Layout::top_down(egui::Align::Min)));
+         child.set_clip_rect(rect.intersect(ui.clip_rect()));
+-        ScrollArea::vertical()
+-            .id_salt(("plugin-workspace-scroll", key, name))
+-            .max_height(rect.height())
+-            .auto_shrink([false, false])
+-            .show(&mut child, |ui| render(ui, pal, key, content, events));
++        Some(workspace_column_scroll(&mut child, key, name, rect.height(), restored_y, |ui| {
++            render(ui, pal, key, content, events)
++        }))
++    };
++    let mut reader_pane = |ui: &mut Ui, rect: egui::Rect, tree: &mut Value, events: &mut Vec<(String, Value)>| {
++        if rect.width() < 4.0 || rect.height() < 4.0 {
++            return;
++        }
++        let restored = reader_key.as_ref().and_then(|(scope, page)| reading_scroll.enter(scope, page));
++        if let Some(y) = pane(ui, rect, "reader", tree, events, restored) {
++            if reader_key.is_some() { reading_scroll.record(y); }
++        }
+     };
+     let start = out.len();
+     if let Some(width) = workspace_width::split_width(body.width()) {
+@@ -467,8 +541,8 @@ fn workspace_split(
+         let read_rect = egui::Rect::from_min_max(egui::pos2(x + gap, body.top()), body.max);
+         ui.painter().vline(x + gap * 0.5, body.y_range(), Stroke::new(1.0, pal.border));
+         trace_tree_probe(ui, "layout", "wide", body);
+-        pane(ui, file_rect, "files", files, out);
+-        pane(ui, read_rect, "reader", reader, out);
++        pane(ui, file_rect, "files", files, out, None);
++        reader_pane(ui, read_rect, reader, out);
+     } else {
+         let mut nav = ui.new_child(egui::UiBuilder::new().id_salt(("plugin-workspace-nav", key))
+             .max_rect(body).layout(egui::Layout::top_down(egui::Align::Min)));
+@@ -484,9 +558,9 @@ fn workspace_split(
+         let content = egui::Rect::from_min_max(egui::pos2(body.left(), nav.cursor().top() + 4.0), body.max);
+         trace_tree_probe(ui, "layout", if reading { "narrow_reader" } else { "narrow_files" }, body);
+         if reading {
+-            pane(ui, content, "reader", reader, out);
++            reader_pane(ui, content, reader, out);
+         } else {
+-            pane(ui, content, "files", files, out);
++            pane(ui, content, "files", files, out, None);
+         }
+     }
+     if out[start..].iter().any(|(id, event)| id == "note_tree"
+@@ -495,7 +569,10 @@ fn workspace_split(
+         reading = true;
+         ui.ctx().request_repaint();
+     }
+-    ui.data_mut(|d| d.insert_temp(state, reading));
++    ui.data_mut(|d| {
++        d.insert_temp(state, reading);
++        d.insert_temp(scroll_id, reading_scroll);
++    });
+     ui.allocate_rect(outer, egui::Sense::hover());
+ }
+ 
+diff --git a/src/app/plugins/workspace_reader_scroll.rs b/src/app/plugins/workspace_reader_scroll.rs
+new file mode 100644
+index 0000000..1715b1f
+--- /dev/null
++++ b/src/app/plugins/workspace_reader_scroll.rs
+@@ -0,0 +1,74 @@
++use std::collections::VecDeque;
++
++const LIMIT: usize = 32;
++
++#[derive(Clone, Default)]
++pub(super) struct ReaderScroll {
++    scope: Option<String>,
++    active: Option<String>,
++    offsets: VecDeque<(String, f32)>,
++}
++impl ReaderScroll {
++    /// Override egui's shared scrollbar exactly once, on a page transition.
++    pub(super) fn enter(&mut self, scope: &str, page: &str) -> Option<f32> {
++        if self.scope.as_deref()!=Some(scope) {
++            self.scope=Some(scope.to_owned());
++            self.active=None;
++            self.offsets.clear();
++        }
++        if self.active.as_deref()==Some(page) { return None; }
++        self.active=Some(page.to_owned());
++        Some(self.offsets.iter().rev().find(|(key,_)| key==page).map_or(0.0,|(_,offset)| *offset))
++    }
++    pub(super) fn record(&mut self, offset: f32) {
++        if !offset.is_finite() || offset<0.0 { return; }
++        let Some(key)=self.active.as_ref().filter(|key| !key.is_empty()) else { return; };
++        if let Some((last, value))=self.offsets.back_mut() {
++            if last==key { *value=offset; return; }
++        }
++        if let Some(i)=self.offsets.iter().position(|(existing,_)| existing==key) {
++            self.offsets.remove(i);
++        }
++        if self.offsets.len()>=LIMIT { self.offsets.pop_front(); }
++        self.offsets.push_back((key.clone(),offset));
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn new_page_starts_at_top_and_returning_page_restores_offset() {
++        let mut scroll=ReaderScroll::default();
++        assert_eq!(scroll.enter("root","A"),Some(0.0));
++        scroll.record(73.0);
++        assert_eq!(scroll.enter("root","A"),None);
++        assert_eq!(scroll.enter("root","B"),Some(0.0));
++        scroll.record(19.0);
++        assert_eq!(scroll.enter("root","A"),Some(73.0));
++        assert_eq!(scroll.enter("root","B"),Some(19.0));
++    }
++    #[test]
++    fn equal_paths_in_another_root_start_at_top() {
++        let mut scroll=ReaderScroll::default();
++        scroll.enter("old","A");
++        scroll.record(73.0);
++        assert_eq!(scroll.enter("new","A"),Some(0.0));
++        assert_eq!(scroll.enter("old","A"),Some(0.0));
++    }
++    #[test]
++    fn only_32_pages_are_retained_and_bad_offsets_are_ignored() {
++        let mut scroll=ReaderScroll::default();
++        for n in 0..35 {
++            scroll.enter("root",&format!("{n}"));
++            scroll.record(n as f32+1.0);
++        }
++        assert_eq!(scroll.enter("root","0"),Some(0.0));
++        assert_eq!(scroll.enter("root","34"),Some(35.0));
++        scroll.record(f32::NAN);
++        scroll.record(-5.0);
++        assert_eq!(scroll.enter("root","0"),Some(0.0));
++        assert_eq!(scroll.enter("root","34"),Some(35.0));
++        assert!(scroll.offsets.len()<=LIMIT);
++    }
++}

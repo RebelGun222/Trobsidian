@@ -3,7 +3,7 @@
 typedef struct {
     int active, partial, workspace_split, vault_mode;
     char grant[64];
-    unsigned history_len, history_pos;
+    unsigned history_len, history_pos, reader_epoch;
     char history[WORKSPACE_HISTORY_LIMIT][4096];
     char tree[N];
     char root[4096], requested[4096], note[4096], problem[256];
@@ -66,6 +66,17 @@ static void draw_workspace(void) {
     if (workspace.vault_mode) {
         add(&ui,",\"workspace_generation\":");
         quote(&ui,workspace.grant);
+    }
+    if (split) {
+        char scope[32];
+        B identity = buf(scope,sizeof scope);
+        add(&identity,"project-");
+        number(&identity,workspace.reader_epoch);
+        add(&ui,",\"workspace_reader\":{\"scope\":");
+        quote(&ui,workspace.vault_mode?workspace.grant:scope);
+        add(&ui,",\"page\":");
+        quote(&ui,workspace.note);
+        putc_(&ui,'}');
     }
     add(&ui,",\"children\":[");
     if (split) startcol(&ui,"column");
@@ -170,6 +181,7 @@ static int refresh_tree(void) {
 }
 
 static void clear_view(void) {
+    workspace.reader_epoch++;
     workspace.history_len = workspace.history_pos = 0;
     workspace.requested[0] = workspace.note[0] = workspace.source[0] = workspace.tree[0] = 0;
     workspace.problem[0] = 0;

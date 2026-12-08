@@ -371,3 +371,32 @@ test('in-pane history from another vault grant cannot reopen a note', async()=>{
   assert.equal(readCount(),before+1);
   assert.ok(heading(h.view,'A Новая'));
 });
+
+test('split reader provides a stable page scroll key, changing scope when the folder changes', async()=>{
+  const listing={partial:false,workspace_split:true,items:[
+    {id:'n:Папка А/Заметка.MD',label:'А'},
+    {id:'n:Папка Б/Заметка.md',label:'Б'},
+    {id:'n:missing.md',label:'Missing'},
+  ]};
+  const h=await harness({listing});
+  const go=id=>h.click('note_tree',{id:'n:'+id,open:false});
+  h.event('panel_open',{panel:'notes'});
+  h.click('use_project');
+  go('Папка А/Заметка.MD');
+  const first=h.view.workspace_reader;
+  assert.equal(first.page,'Папка А/Заметка.MD');
+  assert.equal(typeof first.scope,'string');
+  go('Папка Б/Заметка.md');
+  assert.equal(h.view.workspace_reader.scope,first.scope);
+  assert.notEqual(h.view.workspace_reader.page,first.page);
+  go('missing.md');
+  assert.equal(h.view.workspace_reader.page,'Папка Б/Заметка.md');
+  h.click('note_back');
+  assert.deepEqual(h.view.workspace_reader,first);
+  h.setRoot('/elsewhere');
+  h.files.set('/elsewhere/Папка А/Заметка.MD','# Совсем другая');
+  h.click('use_project');
+  go('Папка А/Заметка.MD');
+  assert.equal(h.view.workspace_reader.page,first.page);
+  assert.notEqual(h.view.workspace_reader.scope,first.scope);
+});
