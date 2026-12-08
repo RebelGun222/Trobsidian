@@ -88,6 +88,7 @@ public static class Stage0Ui {
   public static string ClassName(IntPtr hwnd){var b=new System.Text.StringBuilder(100);GetClassName(hwnd,b,b.Capacity);return b.ToString();}
 
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd,out Rect r);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd,out Rect r);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hwnd,ref Point p);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint button,UIntPtr extra);
@@ -190,6 +191,55 @@ public static class Stage0Ui {
       }
       throw "WebView child was created but the static test page was not visible in $name"
     }
+    function Last-SurfaceBounds {
+      $log = [string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)
+      $pattern = '\[trob-webview-spike\] (?:visible|bounds) Bounds \{ x: (\d+), y: (\d+), width: (\d+), height: (\d+) \}'
+      $m = [regex]::Matches($log, $pattern)
+      if ($m.Count -eq 0) { throw 'No physical WebView bounds logged' }
+      $g = $m[$m.Count-1].Groups
+      return [pscustomobject]@{ X=[int]$g[1].Value; Y=[int]$g[2].Value; W=[int]$g[3].Value; H=[int]$g[4].Value }
+    }
+    function Set-TestWindowSize($width,$height) {
+      $prior = Count-State 'bounds'
+      if (![Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,$width,$height,4)) {
+        throw "Failed to size test editor to ${width}x${height}"
+      }
+      Require-State 'bounds' ($prior+1)
+      Start-Sleep -Milliseconds 400
+    }
+    function Is-ProbeBlue($c) {
+      return [Math]::Abs($c.R-24) -le 8 -and [Math]::Abs($c.G-56) -le 8 -and
+             [Math]::Abs($c.B-75) -le 8
+    }
+    function Require-DockClipping($name,$bounds) {
+      $client = New-Object Stage0Ui+Rect
+      $outer = New-Object Stage0Ui+Rect
+      $origin = New-Object Stage0Ui+Point
+      if (![Stage0Ui]::GetClientRect($h,[ref]$client) -or
+          ![Stage0Ui]::GetWindowRect($h,[ref]$outer) -or
+          ![Stage0Ui]::ClientToScreen($h,[ref]$origin)) { throw 'No window geometry' }
+      if ($bounds.X -lt 16 -or $bounds.Y -lt 16 -or
+          ($bounds.X+$bounds.W) -gt $client.right -or ($bounds.Y+$bounds.H) -gt $client.bottom) {
+        throw 'Child bounds extend outside the editor client area'
+      }
+      $dx = $origin.x - [Math]::Max($screen.Left,$outer.left)
+      $dy = $origin.y - [Math]::Max($screen.Top,$outer.top)
+      $left = $dx + $bounds.X
+      $top = $dy + $bounds.Y
+      $centerX = $left + [int]($bounds.W * 0.72)
+      $centerY = $top + [int]($bounds.H * 0.68)
+      $bottom = $top + $bounds.H
+      $bmp = [System.Drawing.Bitmap]::new((Join-Path $out $name))
+      try {
+        $inside = (Is-ProbeBlue ($bmp.GetPixel($left+8,$centerY))) -and
+                  (Is-ProbeBlue ($bmp.GetPixel($centerX,$top+8))) -and
+                  (Is-ProbeBlue ($bmp.GetPixel($centerX,$bottom-8)))
+        $outside = (Is-ProbeBlue ($bmp.GetPixel($left-8,$centerY))) -or
+                   (Is-ProbeBlue ($bmp.GetPixel($centerX,$top-8))) -or
+                   (Is-ProbeBlue ($bmp.GetPixel($centerX,$bottom+6)))
+        if (!$inside -or $outside) { throw "Rendered page does not match dock clipping in $name" }
+      } finally { $bmp.Dispose() }
+    }
     function Write-ClipboardText($value) {
       [System.Windows.Forms.Clipboard]::SetText($value)
       [System.Windows.Forms.SendKeys]::SendWait('^v')
@@ -268,6 +318,29 @@ public static class Stage0Ui {
     Require-PaintedSurface '06-returns-to-child.png'
     Click 500 254
     Require-FocusedText 'Проверка панели' 'embedded-return' -Exact
+    $wide = Last-SurfaceBounds
+    $resizeCreated = Count-State 'created'
+    $resizeServed = Count-State 'served embedded HTML'
+    Set-TestWindowSize 760 560
+    $narrowBounds = Last-SurfaceBounds
+    if (($wide.W-$narrowBounds.W) -lt 40 -or ($wide.H-$narrowBounds.H) -lt 40) {
+      throw 'Shrinking the editor did not shrink both WebView dimensions'
+    }
+    Require-PaintedSurface 'resize-760x560.png'
+    Require-DockClipping 'resize-760x560.png' $narrowBounds
+    Set-TestWindowSize 960 700
+    $restored = Last-SurfaceBounds
+    if ([Math]::Abs($wide.W-$restored.W) -gt 3 -or [Math]::Abs($wide.H-$restored.H) -gt 3) {
+      throw 'Restoring the editor did not restore the WebView size'
+    }
+    Require-PaintedSurface 'resize-960x700.png'
+    Require-DockClipping 'resize-960x700.png' $restored
+    if ((Count-State 'created') -ne $resizeCreated -or
+        (Count-State 'served embedded HTML') -ne $resizeServed) { throw 'Resizing recreated or reloaded WebView' }
+    Click 500 254
+    Require-FocusedText 'Проверка панели' 'embedded-resized' -Exact
+    Write-Output "Resize verified: $($wide.W)x$($wide.H) -> $($narrowBounds.W)x$($narrowBounds.H) -> $($restored.W)x$($restored.H)."
+
     $initialCreated = Count-State 'created'
     $initialClosed = Count-State 'closed'
     $initialServed = Count-State 'served embedded HTML'
