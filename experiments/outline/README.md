@@ -18,3 +18,26 @@ filesystem call, or visual navigation is implemented here.
    and stale clicks on real Windows before including this in a preview.
 
 Run: `node --test experiments/outline/anchor-requests.test.mjs`.
+
+## Integration in slices
+
+- [x] Serialize the heading's 1-based Markdown model index (1–512) and
+  nesting level (1–6) on the same native widget that displays it. The WASM
+  test runs real MD4C with duplicate Unicode labels, setext headings, quotes,
+  BOM/CRLF, a fenced decoy, and 514 rendered headings. The last two remain
+  readable but have no anchor. Older hosts ignore both extra fields.
+- [ ] In the preview host, read only heading IDs and levels inside the
+  current reader pane. Scope the outline controls to the current vault,
+  note visit and render revision; keep the pending jump host-local.
+- [ ] Prove the scroll bridge in a headless egui frame with actual response
+  rectangles: jump to the second of two equal titles, including a wrapped
+  title and a target near the bottom. Consume the target once after layout;
+  do not displace restored scroll in a different note or vault.
+- [ ] Put the outline control inside Trobsidian. Wide windows may show it
+  beside the note; narrow windows may toggle a view inside the same tab.
+  Keep keyboard focus usable. Run a Windows desktop test with real clicks
+  and keys, verifying outline position, duplicate headings, window resize,
+  file tree, Back/Forward, unchanged files, and no new top-level tab.
+
+The ordinal is not a permanent wiki-link identifier and only has meaning in
+the exact parsed view; it must not be persisted in note history as a link.

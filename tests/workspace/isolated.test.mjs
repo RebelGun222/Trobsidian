@@ -492,3 +492,41 @@ test('512 KiB with repeated escaped LF or CRLF retains the final heading', async
     assert.ok(heading(h.view,title));
   }
 });
+
+test('reading exposes distinct local anchors for duplicate and nested Markdown headings', async () => {
+  const h = await harness({vaultCap:true});
+  const fixture = [
+    '\uFEFF---', 'tags: [fixture]', '---', '',
+    '# Повтор 😀', '', 'Повтор 😀', '---------', '',
+    '> ### Вложенный заголовок', '', '~~~md', '# Не заголовок', '~~~', '',
+    '##### Последний уровень',
+  ].join('\r\n');
+  h.event('panel_open', {panel:'notes'});
+  h.setVault({grant:'anchors',label:'Anchor fixture',content:fixture,
+    listing:{partial:false,workspace_split:true,items:[{id:'n:same.md',label:'same.md'}]}});
+  h.event('vault_changed', {panel:'notes'});
+  h.click('note_tree', {id:'n:same.md',open:false},'notes','anchors');
+  const actual = nodes(h.view).filter(n=>n.workspace_anchor!==undefined)
+    .map(n=>[n.text,n.workspace_anchor,n.workspace_anchor_level,n.type,n.strong??false]);
+  assert.deepEqual(actual,[
+    ['Повтор 😀',1,1,'heading',false],['Повтор 😀',2,2,'heading',false],
+    ['Вложенный заголовок',3,3,'text',true],['Последний уровень',4,5,'text',true],
+  ]);
+  h.event('panel_open',{panel:'notes'});
+  assert.deepEqual(nodes(h.view).filter(n=>n.workspace_anchor!==undefined).map(n=>n.workspace_anchor),[1,2,3,4]);
+});
+
+test('the 512-anchor cap does not hide subsequent Markdown headings', async () => {
+  const h = await harness({vaultCap:true});
+  const fixture=Array.from({length:514},(_,i)=>`# Heading ${i+1}\n\n`).join('');
+  h.event('panel_open',{panel:'notes'});
+  h.setVault({grant:'capped',label:'Anchor cap fixture',content:fixture,
+    listing:{partial:false,workspace_split:true,items:[{id:'n:same.md',label:'same.md'}]}});
+  h.event('vault_changed',{panel:'notes'});
+  h.click('note_tree',{id:'n:same.md',open:false},'notes','capped');
+  const ids=nodes(h.view).filter(n=>n.workspace_anchor!==undefined).map(n=>n.workspace_anchor);
+  assert.equal(ids.length,512);
+  assert.deepEqual(ids,Array.from({length:512},(_,i)=>i+1));
+  assert.equal(heading(h.view,'Heading 513').workspace_anchor,undefined);
+  assert.ok(heading(h.view,'Heading 514'));
+});

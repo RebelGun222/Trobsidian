@@ -53,15 +53,29 @@ static unsigned reading_position(Reading*r,size_t offset){
     r->position_byte=offset;
     return r->position_chars;
 }
-static void remember_heading(Reading*r){
+/* A 1-based index into this exact parsed model, never a global link ID.
+ * Keep duplicate labels distinct and leave overflow headings readable. */
+static unsigned remember_heading(Reading*r){
     MarkdownModel*m=r->model;
-    if(m->headings_count>=NOTE_HEADINGS){m->headings_limited=1;return;}
-    if(r->heading_byte>r->source_len)return;
+    if(m->headings_count>=NOTE_HEADINGS){m->headings_limited=1;return 0;}
+    if(r->heading_byte>r->source_len)return 0;
     size_t a=r->heading_byte;
     while(a&&r->source[a-1]!='\n'&&r->source[a-1]!='\r')a--;
     NoteHeading*h=&m->headings[m->headings_count++];
     h->level=r->level;h->pos=reading_position(r,a);
     copy_utf8(h->title,sizeof h->title,r->text.s,r->text.n);
+    return m->headings_count;
+}
+static void reading_heading(Reading*r,unsigned anchor){
+    B*ui=r->ui;
+    child(ui);add(ui,r->level<=2?"{\"type\":\"heading\"":"{\"type\":\"text\",\"strong\":true");
+    add(ui,",\"text\":");quote(ui,r->text.s);
+    if(r->level>=5)add(ui,",\"small\":true");
+    if(anchor){
+        add(ui,",\"workspace_anchor\":");number(ui,anchor);
+        add(ui,",\"workspace_anchor_level\":");number(ui,r->level);
+    }
+    putc_(ui,'}');
 }
 static void reading_flush(Reading *r) {
     if(!r->text.n) return;
@@ -69,10 +83,9 @@ static void reading_flush(Reading *r) {
         child(r->ui); quote(r->ui,r->text.s);
     } else {
         if(r->level) {
-            remember_heading(r);
+            unsigned anchor=remember_heading(r);
             if(r->blocks) gap(r->ui,r->level==1?16:r->level==2?12:8);
-            if(r->level<=2) textnode(r->ui,"heading",r->text.s);
-            else styled_text(r->ui,r->text.s,1,r->level>=5);
+            reading_heading(r,anchor);
             gap(r->ui,4);
         } else if(r->kind==MD_BLOCK_CODE) {
             if(r->text.s[r->text.n-1]=='\n') r->text.s[--r->text.n]=0;
