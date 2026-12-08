@@ -1,0 +1,13 @@
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 03c32c8..cd088f8 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -145,7 +145,7 @@ fn render_with_jump(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out
+                 .and_then(Value::as_bool)
+                 .unwrap_or(false);
+             let label = text_of(node, "text");
+-            let clicked = if matches!(id.as_str(), "use_project" | "note_back" | "note_forward") {
++            let clicked = if matches!(id.as_str(), "use_project" | "note_back" | "note_forward" | "refresh_tree") {
+                 let button = ui.scope(|ui| dialog_button(ui, pal, &label, primary));
+                 trace_tree_probe(ui, "button", &id, button.response.rect);
+                 button.inner

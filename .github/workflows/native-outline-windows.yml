@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           declare -A normalized=()
-          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch docs/proposals/native-zip-install-gui-probe.patch docs/proposals/native-outline.patch docs/proposals/reader-outline-focus.patch; do
+          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch docs/proposals/native-zip-install-gui-probe.patch docs/proposals/native-outline.patch docs/proposals/reader-outline-focus.patch docs/proposals/action-audit-refresh-probe.patch; do
             patch="$GITHUB_WORKSPACE/.project-note-tree.patch"
             git show "HEAD:$tracked_patch" > "$patch"
             states="$(git apply --numstat "$patch")"
