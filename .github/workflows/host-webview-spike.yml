@@ -76,17 +76,20 @@ jobs:
           powershell.exe -NoProfile -STA -File ./.github/smoke/select-windows-scale.ps1 -Scale ${{ matrix.scale }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare Windows keyboard input methods
+        id: layouts
         if: matrix.scale == 100
         shell: pwsh
         run: |
           powershell.exe -NoProfile -File ./.github/smoke/prepare-keyboard-layouts.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          'ready=true' >> $env:GITHUB_OUTPUT
       - name: Verify WebView clipping at measured Windows DPI
+        if: ${{ success() || steps.layouts.conclusion == 'failure' }}
         env:
           TROB_EXPECT_DPI: ${{ matrix.dpi }}
           TROB_AUDIT_WFP: ${{ matrix.scale == 100 }}
           TROB_BLOCK_WFP: ${{ matrix.scale == 100 }}
-          TROB_TEST_LAYOUTS: ${{ matrix.scale == 100 }}
+          TROB_TEST_LAYOUTS: ${{ steps.layouts.outputs.ready == 'true' }}
         shell: pwsh
         run: |
           $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
