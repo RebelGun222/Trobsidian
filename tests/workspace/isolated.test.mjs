@@ -400,3 +400,21 @@ test('split reader provides a stable page scroll key, changing scope when the fo
   assert.equal(h.view.workspace_reader.page,first.page);
   assert.notEqual(h.view.workspace_reader.scope,first.scope);
 });
+
+test('a toolbar-capable host receives in-pane history controls separately from the scrollable note', async()=>{
+  const listing={partial:false, workspace_split:true,workspace_native_history:true,items:[
+    {id:'n:Папка А/Заметка.MD',label:'А'},{id:'n:Папка Б/Заметка.md',label:'Б'},
+  ]};
+  const h=await harness({listing});
+  h.event('panel_open',{panel:'notes'});
+  h.click('use_project');
+  h.click('note_tree',{id:'n:Папка А/Заметка.MD',open:false});
+  assert.equal(h.view.workspace_navigation,undefined);
+  h.click('note_tree',{id:'n:Папка Б/Заметка.md',open:false});
+  assert.equal(h.view.workspace_navigation.type,'row');
+  assert.deepEqual(h.view.workspace_navigation.children.map(n=>n.id),['note_back']);
+  assert.ok(!nodes(h.view).some(n=>n.id==='note_back'));
+  h.click('note_back');
+  assert.deepEqual(h.view.workspace_navigation.children.map(n=>n.id),['note_forward']);
+  assert.ok(heading(h.view,'Заметка А'));
+});

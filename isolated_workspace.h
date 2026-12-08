@@ -1,7 +1,7 @@
 /* One synchronous worker per plugin. No background I/O in this stage. */
 #define WORKSPACE_HISTORY_LIMIT 32
 typedef struct {
-    int active, partial, workspace_split, vault_mode;
+    int active, partial, workspace_split, native_history, vault_mode;
     char grant[64];
     unsigned history_len, history_pos, reader_epoch;
     char history[WORKSPACE_HISTORY_LIMIT][4096];
@@ -58,6 +58,15 @@ static int current_project(char *out) {
     return decode(field(response,"root"),out,4096) && *out;
 }
 
+static int has_history_buttons(void) {
+    return workspace.history_pos || workspace.history_pos+1<workspace.history_len;
+}
+
+static void history_buttons(B *ui) {
+    if (workspace.history_pos) button(ui,"note_back","Назад",0);
+    if (workspace.history_pos+1<workspace.history_len) button(ui,"note_forward","Вперёд",0);
+}
+
 static void draw_workspace(void) {
     B ui = buf(panel,sizeof panel);
     const int split = workspace.workspace_split && *workspace.tree && *workspace.root;
@@ -77,6 +86,11 @@ static void draw_workspace(void) {
         add(&ui,",\"page\":");
         quote(&ui,workspace.note);
         putc_(&ui,'}');
+        if (workspace.native_history && has_history_buttons()) {
+            add(&ui,",\"workspace_navigation\":{\"type\":\"row\",\"children\":[");
+            history_buttons(&ui);
+            endcol(&ui);
+        }
     }
     add(&ui,",\"children\":[");
     if (split) startcol(&ui,"column");
@@ -139,10 +153,9 @@ static void draw_workspace(void) {
     if (*workspace.problem) textnode(&ui,"text",workspace.problem);
     if (*workspace.note) {
         if (!split) rule(&ui);
-        if (workspace.history_pos || workspace.history_pos+1<workspace.history_len) {
+        if ((!split || !workspace.native_history) && has_history_buttons()) {
             startcol(&ui,"row");
-            if (workspace.history_pos) button(&ui,"note_back","Назад",0);
-            if (workspace.history_pos+1<workspace.history_len) button(&ui,"note_forward","Вперёд",0);
+            history_buttons(&ui);
             endcol(&ui);
         }
         muted(&ui,workspace.note);
@@ -177,6 +190,8 @@ static int refresh_tree(void) {
     workspace.partial = partial && starts(partial,"true");
     const char *split = field(response,"workspace_split");
     workspace.workspace_split = split && starts(split,"true");
+    const char *history = field(response,"workspace_native_history");
+    workspace.native_history = history && starts(history,"true");
     return 1;
 }
 
@@ -185,7 +200,7 @@ static void clear_view(void) {
     workspace.history_len = workspace.history_pos = 0;
     workspace.requested[0] = workspace.note[0] = workspace.source[0] = workspace.tree[0] = 0;
     workspace.problem[0] = 0;
-    workspace.partial = workspace.workspace_split = 0;
+    workspace.partial = workspace.workspace_split = workspace.native_history = 0;
 }
 
 /* Once the modern host API is seen, never fall back to project I/O. */

@@ -1,0 +1,99 @@
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 957e710..4e15cb7 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -486,6 +486,24 @@ mod reader_scroll_widget_tests {
+     }
+ }
+ 
++fn trace_reader_offset(ui: &Ui, key: u64, page: &str, y: f32) {
++    use sha2::{Digest, Sha256};
++    static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if page.is_empty() || !*ACTIVE.get_or_init(|| std::env::var("TROR_TREE_SMOKE").as_deref() == Ok("1")) {
++        return;
++    }
++    let digest: String = Sha256::digest(page.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
++    let offset = y.round() as i32;
++    let state = (digest.clone(), offset);
++    let id = ui.scope_id().with(("trob-reader-scroll-probe", key));
++    let changed = ui.data_mut(|d| {
++        let changed = d.get_temp::<(String, i32)>(id).as_ref() != Some(&state);
++        if changed { d.insert_temp(id, state); }
++        changed
++    });
++    if changed { eprintln!("[trob-reader-scroll] {digest} {offset}"); }
++}
++
+ fn workspace_split(
+     ui: &mut Ui,
+     pal: &Palette,
+@@ -493,6 +511,13 @@ fn workspace_split(
+     node: &mut Value,
+     out: &mut Vec<(String, Value)>,
+ ) {
++    let mut toolbar = node.get("workspace_navigation").filter(|row| {
++        row["type"] == "row" && row["children"].as_array().is_some_and(|children| {
++            (1..=2).contains(&children.len()) && children.iter().all(|node|
++                node["type"] == "button" &&
++                matches!(node["id"].as_str(), Some("note_back" | "note_forward")))
++        })
++    }).cloned();
+     let reader_key = (|| {
+         let raw = node.get("workspace_reader")?;
+         let scope = raw.get("scope")?.as_str().filter(|s| !s.is_empty() && s.len() <= 64)?;
+@@ -524,13 +549,28 @@ fn workspace_split(
+             render(ui, pal, key, content, events)
+         }))
+     };
+-    let mut reader_pane = |ui: &mut Ui, rect: egui::Rect, tree: &mut Value, events: &mut Vec<(String, Value)>| {
++    let mut reader_pane = |ui: &mut Ui, mut rect: egui::Rect, tree: &mut Value, events: &mut Vec<(String, Value)>| {
+         if rect.width() < 4.0 || rect.height() < 4.0 {
+             return;
+         }
++        if let Some(toolbar) = &mut toolbar {
++            if rect.height() > 40.0 {
++                let top = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.top() + 30.0));
++                let mut row = ui.new_child(egui::UiBuilder::new()
++                    .id_salt(("plugin-history-toolbar", key))
++                    .max_rect(top)
++                    .layout(egui::Layout::top_down(egui::Align::Min)));
++                row.set_clip_rect(top.intersect(ui.clip_rect()));
++                render(&mut row, pal, key, toolbar, events);
++                rect.min.y = top.bottom();
++            }
++        }
+         let restored = reader_key.as_ref().and_then(|(scope, page)| reading_scroll.enter(scope, page));
+         if let Some(y) = pane(ui, rect, "reader", tree, events, restored) {
+-            if reader_key.is_some() { reading_scroll.record(y); }
++            if let Some((_, page)) = &reader_key {
++                reading_scroll.record(y);
++                trace_reader_offset(ui, key, page, y);
++            }
+         }
+     };
+     let start = out.len();
+diff --git a/src/plugins/wasm.rs b/src/plugins/wasm.rs
+index 2bacbae..0fa023c 100644
+--- a/src/plugins/wasm.rs
++++ b/src/plugins/wasm.rs
+@@ -560,7 +560,11 @@ fn preview_vault_opt_in(manifest: &Manifest) -> bool {
+ 
+ fn request(host: &mut Host, method: &str, params: &Value) -> Result<Value, String> {
+     if matches!(method, "vault_status" | "list_vault_notes" | "read_vault_note") {
+-        return host.vault.as_ref().ok_or("The separate vault API is unavailable")?.rpc(method, params);
++        let mut reply = host.vault.as_ref().ok_or("The separate vault API is unavailable")?.rpc(method, params)?;
++        if method == "list_vault_notes" {
++            reply["workspace_native_history"] = Value::Bool(true);
++        }
++        return Ok(reply);
+     }
+     if host.vault.is_some() && matches!(method,
+         "list_notes" | "read_file" | "write_file" | "open_file" | "open_folder")
+@@ -958,6 +962,7 @@ fn request(host: &mut Host, method: &str, params: &Value) -> Result<Value, Strin
+                 .ok_or(tr!("нет открытой папки проекта"))?;
+             let mut listing = super::note_tree::list(root)?;
+             listing["workspace_split"] = Value::Bool(true);
++            listing["workspace_native_history"] = Value::Bool(true);
+             Ok(listing)
+         }
+         "read_file" | "write_file" => {

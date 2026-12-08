@@ -1,10 +1,11 @@
-param([switch]$NativeVault,[switch]$NoProject)
+param([switch]$NativeVault,[switch]$NoProject,[switch]$ReaderHistory)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
   throw 'Desktop smoke runs on a disposable GitHub-hosted runner'
 }
 $root = (Get-Location).Path
-$evidenceName = if ($NoProject) { '.vault-no-project-evidence' } elseif ($NativeVault) { '.vault-evidence' } else { '.tree-evidence' }
+if ($ReaderHistory -and (!$NativeVault -or !$NoProject)) { throw 'ReaderHistory requires NativeVault and NoProject' }
+$evidenceName = if ($ReaderHistory) { '.reader-history-evidence' } elseif ($NoProject) { '.vault-no-project-evidence' } elseif ($NativeVault) { '.vault-evidence' } else { '.tree-evidence' }
 $out = Join-Path $root $evidenceName
 $bin = Join-Path $env:RUNNER_TEMP ("trobsidian-" + $evidenceName.TrimStart('.'))
 $vault = Join-Path $bin 'База с пробелом'
@@ -36,7 +37,11 @@ try {
   $stock = Join-Path $appdata 'tror\data'
   $stockMarker = Join-Path $stock 'trobsidian-preview-stock-sentinel.txt'
   New-Item -ItemType Directory -Force $stock | Out-Null
-  New-Item -ItemType File -Path $stockMarker -Value 'Synthetic stock state, keep unchanged' | Out-Null
+  if (!(Test-Path -LiteralPath $stockMarker)) {
+    New-Item -ItemType File -Path $stockMarker -Value 'Synthetic stock state, keep unchanged' | Out-Null
+  } elseif (!(Test-Path -LiteralPath $stockMarker -PathType Leaf)) {
+    throw 'The stock profile sentinel is not a file'
+  }
   function Profile-Hashes($dir) {
     @(Get-ChildItem -LiteralPath $dir -File -Recurse | Sort-Object FullName | ForEach-Object {
       '{0}:{1}' -f $_.FullName.Substring($dir.Length), (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
@@ -69,6 +74,11 @@ try {
     New-Item -ItemType Directory -Force $separateC | Out-Null
     '# Отдельная база Б' | Set-Content -Encoding utf8 (Join-Path $separateB 'Версия.md')
     '# Отдельная база В' | Set-Content -Encoding utf8 (Join-Path $separateC 'Версия.md')
+    if ($ReaderHistory) {
+      $body = 1..60 | ForEach-Object { "Длинная строка синтетической заметки $_. Проверка прокрутки внутри Trobsidian.", '' }
+      @('# Длинная заметка А','') + $body | Set-Content -Encoding utf8 (Join-Path $separateB 'Чтение А.md')
+      @('# Длинная заметка Б','') + $body | Set-Content -Encoding utf8 (Join-Path $separateB 'Чтение Б.md')
+    }
     '# Только проект' | Set-Content -Encoding utf8 (Join-Path $vault 'Версия.md')
     $separateBefore = (Profile-Hashes $separateB) + (Profile-Hashes $separateC)
     $projectProbeHash = (Get-FileHash (Join-Path $vault 'Версия.md')).Hash
@@ -112,6 +122,34 @@ public static class Stage0Ui {
   [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd,ref Point p);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
   [DllImport("user32.dll")] static extern bool IsChild(IntPtr hwnd,IntPtr child);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr hwnd,EnumWindowsProc callback,IntPtr data);
+  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr hwnd,int id);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+  public static string ClickNativeSelectFolder(IntPtr hwnd) {
+    if (GetForegroundWindow()!=hwnd || Title(hwnd)!="Select Folder" || ClassName(hwnd)!="#32770") return "";
+    IntPtr button=GetDlgItem(hwnd,1);
+    if (!IsSelectButton(button)) {
+      button=IntPtr.Zero;
+      EnumChildWindows(hwnd,(child,data) => {
+        if (!IsSelectButton(child)) return true;
+        button=child; return false;
+      },IntPtr.Zero);
+    }
+    if (button!=IntPtr.Zero && GetWindowRect(button,out Rect b) &&
+        ClickOwnedScreenPoint(hwnd,(b.left+b.right)/2,(b.top+b.bottom)/2)) return "native Button";
+    // Evidence from Windows Server 2025, English, at real 96 DPI. Both captions
+    // and folder contents are still checked by the real picker/reading scenario.
+    if (GetDpiForWindow(hwnd)==96 && GetWindowRect(hwnd,out Rect r)) {
+      int width=r.right-r.left, height=r.bottom-r.top;
+      if (width>=540 && width<=760 && height>=400 && height<=650 &&
+          ClickOwnedScreenPoint(hwnd,r.right-171,r.bottom-31)) return "calibrated dialog footer";
+    }
+    return "";
+  }
+  static bool IsSelectButton(IntPtr hwnd) {
+    return hwnd!=IntPtr.Zero && ClassName(hwnd)=="Button" &&
+      IsWindowVisible(hwnd) && IsWindowEnabled(hwnd) && Title(hwnd).Replace("&","")=="Select Folder";
+  }
   public static bool ClickOwnedScreenPoint(IntPtr hwnd,int x,int y) {
     if (GetForegroundWindow()!=hwnd) return false;
     Point absolute=new Point{x=x,y=y};
@@ -129,6 +167,15 @@ public static class Stage0Ui {
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
   [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+  public static bool Wheel(IntPtr hwnd,int x,int y,int delta) {
+    if (GetForegroundWindow()!=hwnd || !GetClientRect(hwnd,out Rect rect)
+        || x<0 || y<0 || x>=rect.right || y>=rect.bottom) return false;
+    Point p=new Point{x=x,y=y};
+    if (!ClientToScreen(hwnd,ref p) || !SetCursorPos(p.x,p.y)) return false;
+    System.Threading.Thread.Sleep(120);
+    mouse_event(0x800,0,0,unchecked((uint)delta),UIntPtr.Zero);
+    return true;
+  }
   public static void Click(IntPtr hwnd,int x,int y,int times) {
     Point p=new Point{x=x,y=y};if(!ClientToScreen(hwnd,ref p))throw new Exception("client origin");
     SetCursorPos(p.x,p.y);System.Threading.Thread.Sleep(180);
@@ -318,7 +365,14 @@ public static class Stage0Ui {
           }
           if ($clicked) { break }
         }
-        if (!$clicked) { Capture 'picker-confirm-not-found.png' $dialog; throw 'No clickable Select Folder button in the owned native dialog' }
+        if (!$clicked) {
+          $fallback = [Stage0Ui]::ClickNativeSelectFolder($dialog)
+          if (!$fallback) {
+            Capture 'picker-confirm-not-found.png' $dialog
+            throw 'No clickable Select Folder button in the owned native dialog'
+          }
+          Write-Output "Clicked system picker via $fallback."
+        }
       }
       for ($i=0; $i -lt 35; $i++) {
         if ([Stage0Ui]::GetForegroundWindow() -eq $h) { Start-Sleep -Milliseconds 450; return }
@@ -343,6 +397,56 @@ public static class Stage0Ui {
       } finally { $g.Dispose(); $img.Dispose(); $bytes.Dispose() }
     }
 
+    function Read-ReaderScroll([string]$name,[int]$afterChars,[int]$minimum=0) {
+      $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($name))).ToLowerInvariant()
+      $pattern = '\[trob-reader-scroll\] {0} (\d+)' -f [regex]::Escape($digest)
+      $wait = [Diagnostics.Stopwatch]::StartNew()
+      do {
+        $raw = [string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)
+        $raw = $raw.Substring([Math]::Min($afterChars,$raw.Length))
+        $matches = [regex]::Matches($raw,$pattern)
+        if ($matches.Count) {
+          $y = [int]$matches[$matches.Count-1].Groups[1].Value
+          if ($y -ge $minimum) { return $y }
+        }
+        Start-Sleep -Milliseconds 125
+      } while ($wait.ElapsedMilliseconds -lt 8000)
+      Capture 'reader-scroll-missing.png'
+      throw "Reader did not paint the expected scroll position for synthetic note $name"
+    }
+
+    function Test-ReaderHistory {
+      $fileA = 'Чтение А.md'
+      $fileB = 'Чтение Б.md'
+      $newA = Log-Size
+      Click-Probe 'leaf' "n:$fileA"
+      $startA = Read-ReaderScroll $fileA $newA
+      if ($startA -ne 0) { throw 'New note A did not start at the top' }
+      $title = Read-Probe 'heading' 'Длинная заметка А'
+      $wheel = Log-Size
+      if (![Stage0Ui]::Wheel($h,$title.X,($title.Y+160),-960)) { throw 'Could not scroll the active note reader' }
+      Start-Sleep -Milliseconds 1200
+      $offsetA = Read-ReaderScroll $fileA $wheel 160
+      Capture 'history-01-scrolled-A.png'
+      $newB = Log-Size
+      Click-Probe 'leaf' "n:$fileB"
+      $startB = Read-ReaderScroll $fileB $newB
+      if ($startB -ne 0) { throw 'New note B inherited the first note scroll offset' }
+      $null = Read-Probe 'heading' 'Длинная заметка Б'
+      $back = Log-Size
+      Click-Probe 'button' 'note_back'
+      $returned = Read-ReaderScroll $fileA $back
+      if ([Math]::Abs($returned-$offsetA) -gt 2) { throw "History did not restore the scroll position: $offsetA -> $returned" }
+      Capture 'history-02-A-restored.png'
+      $forward = Log-Size
+      # The button is above the reader and must remain usable while A is scrolled.
+      Click-Probe 'button' 'note_forward'
+      $returnedB = Read-ReaderScroll $fileB $forward
+      if ($returnedB -ne 0) { throw 'Forward did not restore the second note offset' }
+      Capture 'history-03-forward-B.png'
+      Write-Output "Reader history offsets observed in actual native panes: $startA -> $offsetA -> $startB -> $returned -> $returnedB"
+    }
+
     $report = [ordered]@{ PhpDirtyBefore=$false; Bound=$false; NoteA=$false; NoteB=$false; BomCrLf=$false; InvalidEncoding=$false; PhpExactAfter=$false; DiskUnchanged=$false; StockProfileUnchanged=$false; WideSidebar=$false; NarrowNavigator=$false }
     if ($NativeVault) {
       $report.NativeFolderPicker = $false
@@ -352,6 +456,7 @@ public static class Stage0Ui {
     }
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
+      if ($ReaderHistory) { $noProjectReport.ReaderHistory = $false }
       try {
         Click 359 18
         Click 379 51
@@ -361,6 +466,10 @@ public static class Stage0Ui {
         $null = Read-Probe 'heading' 'Отдельная база Б'
         Capture 'no-project-vault-open.png'
         $noProjectReport.NoProject = $true
+        if ($ReaderHistory) {
+          Test-ReaderHistory
+          $noProjectReport.ReaderHistory = $true
+        }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
         $noProjectReport.SeparateBytesUnchanged = $true
         if ((Profile-Hashes $stock) -cne $stockBefore) { throw 'Changed stock TrorPad profile' }
