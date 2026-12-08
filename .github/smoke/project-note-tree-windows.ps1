@@ -370,6 +370,7 @@ public static class Stage0Ui {
       if (![Stage0Ui]::MoveInside($h,7,70)) { throw 'Could not restore the pointer after the file picker' }
       Start-Sleep -Milliseconds 300
       $confirm = Read-Probe 'install-ui' 'confirm'
+      $null = Read-Probe 'install-permission' 'read-only access to the vault folder you choose'
       if (Test-Path -LiteralPath $pluginDir) { throw 'Archive was installed before user confirmation' }
       Capture 'install-02-confirmation.png'
       Click $confirm.X $confirm.Y

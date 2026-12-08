@@ -1,0 +1,62 @@
+diff --git a/src/app/plugins/manager.rs b/src/app/plugins/manager.rs
+index 9d7562d..b9ebd2a 100644
+--- a/src/app/plugins/manager.rs
++++ b/src/app/plugins/manager.rs
+@@ -71,6 +71,7 @@ fn revoked(manager: &Manager, id: &str) -> bool {
+ fn permission(name: &str) -> &'static str {
+     match name {
+         "fs" => tr!("чтение и запись файлов в открытой папке проекта"),
++        "independent_vault" => tr!("только чтение файлов в выбранной вами папке хранилища"),
+         "network" => tr!("запросы в интернет (HTTP)"),
+         "hosts" => {
+             tr!("файлы на удалённых хостах из ваших профилей (пароли плагину не передаются)")
+@@ -219,7 +220,11 @@ impl TrorApp {
+                         } else {
+                             ui.label(tr!("Плагин просит разрешения:"));
+                             for p in &manifest.permissions {
+-                                ui.label(RichText::new(format!("• {}", permission(p))).color(pal.text));
++                                let description = permission(p);
++                                let row = ui.label(RichText::new(format!("• {description}")).color(pal.text));
++                                if p == "independent_vault" {
++                                    super::ui::trace_tree_probe(ui, "install-permission", description, row.rect);
++                                }
+                             }
+                         }
+                         if !manifest.domains.is_empty() {
+@@ -582,3 +587,24 @@ fn catalog_view(
+         }
+     });
+ }
++
++#[cfg(test)]
++mod permission_copy_tests {
++    use super::permission;
++
++    #[test]
++    fn separate_vault_permission_identifies_folder_and_read_only_access() {
++        let previous = crate::i18n::english();
++        crate::i18n::set_english(false);
++        let russian = permission("independent_vault");
++        crate::i18n::set_english(true);
++        let english = permission("independent_vault");
++        let project = permission("fs");
++        let unknown = permission("unrecognized_example");
++        crate::i18n::set_english(previous);
++        assert_eq!(russian, "только чтение файлов в выбранной вами папке хранилища");
++        assert_eq!(english, "read-only access to the vault folder you choose");
++        assert_eq!(project, "read and write files in the open project folder");
++        assert_eq!(unknown, "unknown permission");
++    }
++}
+diff --git a/src/i18n/en.rs b/src/i18n/en.rs
+index 5441d4b..14e17b6 100644
+--- a/src/i18n/en.rs
++++ b/src/i18n/en.rs
+@@ -1219,6 +1219,7 @@ pub const EN: &[(&str, &str)] = &[
+     ("функция", "function"),
+     ("хранилище недоступно", "store not available"),
+     ("частая смена — геометрия сохранена", "frequent changes — geometry kept"),
++    ("только чтение файлов в выбранной вами папке хранилища", "read-only access to the vault folder you choose"),
+     ("чтение и запись файлов в открытой папке проекта", "read and write files in the open project folder"),
+     ("чтение с сервера…", "reading from the server…"),
+     ("чтение", "read"),

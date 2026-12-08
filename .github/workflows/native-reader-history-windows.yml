@@ -57,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           declare -A normalized=()
-          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch docs/proposals/native-zip-install-gui-probe.patch; do
+          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch docs/proposals/native-zip-install-gui-probe.patch docs/proposals/native-vault-permission-copy.patch; do
             patch="$GITHUB_WORKSPACE/.project-note-tree.patch"
             git show "HEAD:$tracked_patch" > "$patch"
             states="$(git apply --numstat "$patch")"
@@ -92,6 +92,8 @@ jobs:
           cargo +1.100.1 test --locked workspace_width::tests:: -- --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo +1.100.1 test --locked note_tree_row_tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked separate_vault_permission_identifies -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build the tested Windows host
         working-directory: host
