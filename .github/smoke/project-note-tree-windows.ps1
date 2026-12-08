@@ -563,7 +563,7 @@ public static class Stage0Ui {
 
     function Test-Outline($flags) {
       $file = 'Чтение А.md'
-      Resize-Editor 1140
+      Resize-Editor 960
       Click-Probe 'leaf' "n:$file"
       Click-Probe 'button' 'outline_toggle'
       $null = Read-Probe 'outline-entry' '2'
@@ -586,19 +586,13 @@ public static class Stage0Ui {
       $before = Log-Size
       Click-Probe 'button' 'outline_toggle'
       $null = Read-Probe 'outline-entry' '3' -afterChars $before
+      $null = Read-Probe 'outline-focused' '1' -timeoutMs 2200 -afterChars $before
       Capture 'outline-02-narrow-choices.png'
-      $focusDigest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
-        [Text.Encoding]::UTF8.GetBytes('3'))).ToLowerInvariant()
-      $focused = $false
-      $startTab = Log-Size
-      for ($i = 0; $i -lt 20; $i++) {
+      foreach ($anchor in @('2','3')) {
+        $focusBefore = Log-Size
         [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
-        Start-Sleep -Milliseconds 180
-        $log = [string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)
-        $log = $log.Substring([Math]::Min($startTab,$log.Length))
-        if ($log -match "\[trob-tree\] outline-focused $focusDigest ") { $focused = $true; break }
+        $null = Read-Probe 'outline-focused' $anchor -timeoutMs 2200 -afterChars $focusBefore
       }
-      if (!$focused) { Capture 'outline-no-keyboard-focus.png'; throw 'Tab could not reach the second duplicate heading' }
       $before = Log-Size
       [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
       $narrow = Read-ReaderScroll $file $before 1000
