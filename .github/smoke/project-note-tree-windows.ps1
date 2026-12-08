@@ -376,10 +376,7 @@ public static class Stage0Ui {
       Write-Output "One click rendered '$heading' from '$folder' inside Trobsidian."
     }
 
-    function Install-ThroughMenu {
-      if (Test-Path -LiteralPath $pluginDir) { throw 'Plugin was installed before the menu test' }
-      Click-Probe 'install-ui' 'plugins'
-      Click-Probe 'install-ui' 'manage'
+    function Open-ZipPicker {
       Click-Probe 'install-ui' 'zip'
       $dialog = [IntPtr]::Zero
       for ($i=0; $i -lt 35; $i++) {
@@ -394,10 +391,10 @@ public static class Stage0Ui {
         Capture 'install-zip-picker-missing.png'
         throw 'Install from ZIP did not open an owned file picker'
       }
-      Capture 'install-01-file-picker.png' $dialog
-      [System.Windows.Forms.SendKeys]::SendWait('%n')
-      Write-ClipboardText ([IO.Path]::GetFullPath($zip))
-      [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+      return $dialog
+    }
+
+    function Wait-ZipPickerReturn([IntPtr]$dialog) {
       for ($i=0; $i -lt 30 -and [Stage0Ui]::GetForegroundWindow() -ne $h; $i++) {
         Start-Sleep -Milliseconds 250
       }
@@ -407,6 +404,55 @@ public static class Stage0Ui {
       }
       if (![Stage0Ui]::MoveInside($h,7,70)) { throw 'Could not restore the pointer after the file picker' }
       Start-Sleep -Milliseconds 300
+    }
+
+    function Choose-TestZip([IntPtr]$dialog) {
+      [System.Windows.Forms.SendKeys]::SendWait('%n')
+      Write-ClipboardText ([IO.Path]::GetFullPath($zip))
+      [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+      Wait-ZipPickerReturn $dialog
+    }
+
+    function Require-NoInstall([string]$pluginsBefore,[string]$stage) {
+      $pluginsRoot = Split-Path -Parent $pluginDir
+      $current = if (Test-Path -LiteralPath $pluginsRoot) { Profile-Hashes $pluginsRoot } else { '' }
+      if ((Test-Path -LiteralPath $pluginDir) -or $current -cne $pluginsBefore) {
+        throw "Cancelling installation changed installed plugins at $stage"
+      }
+      if ((Profile-Hashes $stock) -cne $stockBefore -or
+          (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -cne $pluginHash) {
+        throw "Cancelling installation changed the stock profile or source archive at $stage"
+      }
+    }
+
+    function Install-ThroughMenu($flags) {
+      if (Test-Path -LiteralPath $pluginDir) { throw 'Plugin was installed before the menu test' }
+      $pluginsRoot = Split-Path -Parent $pluginDir
+      [string]$pluginsBefore = if (Test-Path -LiteralPath $pluginsRoot) { Profile-Hashes $pluginsRoot } else { '' }
+      Click-Probe 'install-ui' 'plugins'
+      Click-Probe 'install-ui' 'manage'
+      if ($Outline) {
+        $dialog = Open-ZipPicker
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Wait-ZipPickerReturn $dialog
+        Require-NoInstall $pluginsBefore 'native picker Esc'
+        Capture 'action-A03-01-picker-cancelled.png'
+        $flags.CancelZipPickerKeepsPlugins = $true
+
+        $dialog = Open-ZipPicker
+        $beforeCancelPrompt = Log-Size
+        Choose-TestZip $dialog
+        $cancel = Read-Probe 'install-ui' 'cancel-confirm' -afterChars $beforeCancelPrompt
+        if (Test-Path -LiteralPath $pluginDir) { throw 'Archive was installed before user confirmation' }
+        Capture 'action-A03-02-confirmation-before-cancel.png'
+        Click-Physical $cancel.X $cancel.Y
+        Require-NoInstall $pluginsBefore 'confirmation button'
+        Capture 'action-A03-03-confirmation-cancelled.png'
+        $flags.CancelZipConfirmationKeepsPlugins = $true
+      }
+      $dialog = Open-ZipPicker
+      Capture 'install-01-file-picker.png' $dialog
+      Choose-TestZip $dialog
       $confirm = Read-Probe 'install-ui' 'confirm'
       if (Test-Path -LiteralPath $pluginDir) { throw 'Archive was installed before user confirmation' }
       Capture 'install-02-confirmation.png'
@@ -712,7 +758,13 @@ public static class Stage0Ui {
     }
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
-      if ($InstallZip) { $noProjectReport.InstallFromZip = $false }
+      if ($InstallZip) {
+        $noProjectReport.InstallFromZip = $false
+        if ($Outline) {
+          $noProjectReport.CancelZipPickerKeepsPlugins = $false
+          $noProjectReport.CancelZipConfirmationKeepsPlugins = $false
+        }
+      }
       if ($Outline) {
         $noProjectReport.OutlineWideMouse = $false
         $noProjectReport.OutlineNarrowKeyboard = $false
@@ -726,7 +778,7 @@ public static class Stage0Ui {
         $noProjectReport.ReadBoundary = $false
       }
       try {
-        if ($InstallZip) { Install-ThroughMenu }
+        if ($InstallZip) { Install-ThroughMenu $noProjectReport }
         if ($Outline) {
           Neutral-WorkspacePointer
           $homeTabs = Workspace-TopHash 43 20

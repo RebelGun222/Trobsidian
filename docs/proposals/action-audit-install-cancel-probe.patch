@@ -1,0 +1,15 @@
+diff --git a/src/app/plugins/manager.rs b/src/app/plugins/manager.rs
+index 9d7562d..dab5cb0 100644
+--- a/src/app/plugins/manager.rs
++++ b/src/app/plugins/manager.rs
+@@ -236,7 +236,9 @@ impl TrorApp {
+                             if confirm.clicked() {
+                                 do_install = Some(true);
+                             }
+-                            if dialog_button(ui, pal, tr!("Отмена"), false) {
++                            let cancel = ui.scope(|ui| dialog_button(ui, pal, tr!("Отмена"), false));
++                            super::ui::trace_tree_probe(ui, "install-ui", "cancel-confirm", cancel.response.rect);
++                            if cancel.inner {
+                                 do_install = Some(false);
+                             }
+                         });
