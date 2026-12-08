@@ -109,6 +109,20 @@ public static class Stage0Ui {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd,out Rect r);
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd,out Rect r);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hwnd,ref Point p);
+  [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd,ref Point p);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+  [DllImport("user32.dll")] static extern bool IsChild(IntPtr hwnd,IntPtr child);
+  public static bool ClickOwnedScreenPoint(IntPtr hwnd,int x,int y) {
+    if (GetForegroundWindow()!=hwnd) return false;
+    Point absolute=new Point{x=x,y=y};
+    IntPtr hit=WindowFromPoint(absolute);
+    if (hit!=hwnd && !IsChild(hwnd,hit)) return false;
+    Point client=absolute;
+    if (!ScreenToClient(hwnd,ref client) || !GetClientRect(hwnd,out Rect rect)
+        || client.x<0 || client.y<0 || client.x>=rect.right || client.y>=rect.bottom) return false;
+    Click(hwnd,client.x,client.y,1);
+    return true;
+  }
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint button,UIntPtr extra);
   [DllImport("user32.dll")] public static extern void keybd_event(byte key,byte scan,uint flag,UIntPtr extra);
@@ -148,9 +162,9 @@ public static class Stage0Ui {
     $dpi = [Stage0Ui]::GetDpiForWindow($h)
     Write-Output "Editor $h, class $([Stage0Ui]::ClassName($h)), title $([Stage0Ui]::Title($h)), DPI $dpi, screen $screen"
     if ($dpi -ne 96) { throw "Expected actual window DPI 96, got $dpi" }
-    function Capture($name) {
+    function Capture($name, [IntPtr]$window = $h) {
       $r = New-Object Stage0Ui+Rect
-      if (![Stage0Ui]::GetWindowRect($h,[ref]$r)) { throw 'Window not visible' }
+      if (![Stage0Ui]::GetWindowRect($window,[ref]$r)) { throw 'Window not visible' }
       $left = [Math]::Max($screen.Left,$r.left)
       $top = [Math]::Max($screen.Top,$r.top)
       $width = [Math]::Min($screen.Right,$r.right)-$left
@@ -284,19 +298,33 @@ public static class Stage0Ui {
           [System.Windows.Automation.AutomationElement]::AutomationIdProperty, '1')
         $buttonType = [System.Windows.Automation.PropertyCondition]::new(
           [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-        $button = $element.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $name)
-        if (!$button) {
-          $condition = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.Condition[]]@($byId, $buttonType))
-          $button = $element.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        # Native shell buttons can expose UIA geometry without supporting InvokePattern.
+        # Locate a visible button, then click it using actual input, not a bypass of the dialog.
+        $clicked = $false
+        foreach ($identity in @($name,$byId)) {
+          $condition = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.Condition[]]@($identity, $buttonType))
+          $candidates = $element.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+          for ($i=0; $i -lt $candidates.Count; $i++) {
+            $candidate = $candidates.Item($i).Current
+            $rect = $candidate.BoundingRectangle
+            if (!$candidate.IsEnabled -or $candidate.IsOffscreen -or $rect.IsEmpty -or $rect.Width -lt 4 -or $rect.Height -lt 4) { continue }
+            $x = [int]($rect.X + $rect.Width / 2)
+            $y = [int]($rect.Y + $rect.Height / 2)
+            if ([Stage0Ui]::ClickOwnedScreenPoint($dialog,$x,$y)) {
+              Write-Output "Clicked visible system folder button '$($candidate.Name)' at $x,$y."
+              $clicked = $true
+              break
+            }
+          }
+          if ($clicked) { break }
         }
-        if (!$button) { Capture 'picker-confirm-not-found.png'; throw 'System folder picker select button not found' }
-        $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        if (!$clicked) { Capture 'picker-confirm-not-found.png' $dialog; throw 'No clickable Select Folder button in the owned native dialog' }
       }
       for ($i=0; $i -lt 35; $i++) {
         if ([Stage0Ui]::GetForegroundWindow() -eq $h) { Start-Sleep -Milliseconds 450; return }
         Start-Sleep -Milliseconds 250
       }
-      Capture 'picker-did-not-return.png'
+      Capture 'picker-did-not-return.png' $dialog
       throw 'Folder picker did not return to TrorPad'
     }
 
