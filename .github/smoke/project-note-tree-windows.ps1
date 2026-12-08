@@ -549,6 +549,41 @@ public static class Stage0Ui {
       throw "Reader did not paint the expected scroll position for synthetic note $name"
     }
 
+    function Neutral-WorkspacePointer {
+      if (![Stage0Ui]::MoveInside($h,[int](700 * $scale),[int](400 * $scale))) {
+        throw 'Could not move the pointer off the menu and vault controls'
+      }
+      Start-Sleep -Milliseconds 400
+    }
+
+    function Workspace-TopHash([int]$logicalY,[int]$logicalHeight) {
+      Client-RegionHash ([int](5 * $scale)) ([int]($logicalY * $scale)) ([int](350 * $scale)) ([int]($logicalHeight * $scale))
+    }
+
+    function Test-PluginCloseReopen([string]$homeTabs,[string]$unboundArea) {
+      Resize-Editor 960
+      # In the no-project wide layout this is the visible X on the
+      # sole Trobsidian tab, not a document-close command.
+      Click 169 54
+      Neutral-WorkspacePointer
+      Capture 'action-A06-01-closed-tab.png'
+      if ((Workspace-TopHash 43 20) -cne $homeTabs) {
+        throw 'Closing Trobsidian did not restore the original native tab strip'
+      }
+      Click 359 18
+      Click 379 51
+      Neutral-WorkspacePointer
+      Capture 'action-A06-02-reopened-unbound.png'
+      if ((Workspace-TopHash 43 20) -ceq $homeTabs -or (Workspace-TopHash 68 117) -cne $unboundArea) {
+        throw 'Reopened Trobsidian did not show the same unbound workspace as before the first grant'
+      }
+      Vault-Dialog $separateC
+      $beforeReopenNote = Log-Size
+      Click-Probe 'leaf' 'n:Версия.md'
+      $null = Read-Probe 'heading' 'Отдельная база В' -afterChars $beforeReopenNote
+      Capture 'action-A06-03-new-grant.png'
+    }
+
     function Test-MenuReentry($point) {
       $active = Reader-Hash $point
       $barLeft = [int](5 * $scale)
@@ -676,6 +711,8 @@ public static class Stage0Ui {
         $noProjectReport.OutlineWideMouse = $false
         $noProjectReport.OutlineNarrowKeyboard = $false
         $noProjectReport.MenuReentryKeepsReader = $false
+        $noProjectReport.CancelBeforeFirstGrant = $false
+        $noProjectReport.CloseReopenRequiresNewGrant = $false
       }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
@@ -685,6 +722,8 @@ public static class Stage0Ui {
       try {
         if ($InstallZip) { Install-ThroughMenu }
         if ($Outline) {
+          Neutral-WorkspacePointer
+          $homeTabs = Workspace-TopHash 43 20
           Capture 'menu-01-wide-before-plugin.png'
           Resize-Editor 540
           Capture 'menu-02-narrow-before-plugin.png'
@@ -695,7 +734,18 @@ public static class Stage0Ui {
         Click 379 51
         $null = Read-Probe 'heading' 'Trobsidian'
         Write-Output 'Trobsidian workspace heading is visible.'
-        if ($Outline) { Capture 'menu-03-wide-with-plugin.png' }
+        if ($Outline) {
+          Neutral-WorkspacePointer
+          $unboundArea = Workspace-TopHash 68 117
+          Capture 'menu-03-wide-with-plugin.png'
+          Vault-Dialog -Cancel
+          Neutral-WorkspacePointer
+          Capture 'action-A09-cancel-before-first-grant.png'
+          if ((Workspace-TopHash 68 117) -cne $unboundArea) {
+            throw 'Cancelling initial vault choice changed the unbound workspace'
+          }
+          $noProjectReport.CancelBeforeFirstGrant = $true
+        }
         Vault-Dialog $separateB
         Click-Probe 'leaf' 'n:Версия.md'
         $null = Read-Probe 'heading' 'Отдельная база Б'
@@ -743,7 +793,11 @@ public static class Stage0Ui {
             Start-Sleep -Milliseconds 750
           }
         }
-        if ($Outline) { Test-Outline $noProjectReport }
+        if ($Outline) {
+          Test-Outline $noProjectReport
+          Test-PluginCloseReopen $homeTabs $unboundArea
+          $noProjectReport.CloseReopenRequiresNewGrant = $true
+        }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
         $noProjectReport.SeparateBytesUnchanged = $true
         if ((Profile-Hashes $stock) -cne $stockBefore) { throw 'Changed stock TrorPad profile' }
