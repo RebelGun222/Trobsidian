@@ -36,7 +36,11 @@ try {
   $stock = Join-Path $appdata 'tror\data'
   $stockMarker = Join-Path $stock 'trobsidian-preview-stock-sentinel.txt'
   New-Item -ItemType Directory -Force $stock | Out-Null
-  New-Item -ItemType File -Path $stockMarker -Value 'Synthetic stock state, keep unchanged' | Out-Null
+  if (!(Test-Path -LiteralPath $stockMarker)) {
+    New-Item -ItemType File -Path $stockMarker -Value 'Synthetic stock state, keep unchanged' | Out-Null
+  } elseif (!(Test-Path -LiteralPath $stockMarker -PathType Leaf)) {
+    throw 'The stock profile sentinel is not a file'
+  }
   function Profile-Hashes($dir) {
     @(Get-ChildItem -LiteralPath $dir -File -Recurse | Sort-Object FullName | ForEach-Object {
       '{0}:{1}' -f $_.FullName.Substring($dir.Length), (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
