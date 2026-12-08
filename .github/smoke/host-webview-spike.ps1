@@ -175,22 +175,27 @@ public static class Stage0Ui {
       Capture ('state-failed-'+$state+'.png')
       throw "Expected WebView transition '$state' number $count."
     }
+    function Test-ProbePaint($bmp,$rect) {
+      $hits = 0
+      # Keep samples inside the rendered pane, not in fixed window fractions.
+      # At 150%, wrapped headings can cover most of a sparse window-wide grid.
+      $fractions = @(0.10,0.25,0.40,0.55,0.70,0.85)
+      foreach ($x in $fractions) {
+        foreach ($y in $fractions) {
+          if (Is-ProbeBlue ($bmp.GetPixel($rect.L+[int]($x*$rect.W),$rect.T+[int]($y*$rect.H)))) { $hits++ }
+        }
+      }
+      return ($hits -ge 18)
+    }
     function Require-PaintedSurface($name) {
       $target = Join-Path $out $name
       for ($attempt=0; $attempt -lt 20; $attempt++) {
+        $rect = Get-ProbeCaptureRect (Last-SurfaceBounds)
         Capture $name
         $bmp = [System.Drawing.Bitmap]::new($target)
         try {
-          $hits = 0
-          foreach ($x in @(0.55,0.65,0.75)) {
-            foreach ($y in @(0.45,0.58,0.71)) {
-              $c = $bmp.GetPixel([int]($x*$bmp.Width),[int]($y*$bmp.Height))
-              if ([Math]::Abs($c.R-24) -le 8 -and [Math]::Abs($c.G-56) -le 8 -and
-                  [Math]::Abs($c.B-75) -le 8) { $hits++ }
-            }
-          }
+          if (Test-ProbePaint $bmp $rect) { return }
         } finally { $bmp.Dispose() }
-        if ($hits -ge 5) { return }
         Start-Sleep -Milliseconds 400
       }
       throw "WebView child was created but the static test page was not visible in $name"
@@ -215,7 +220,7 @@ public static class Stage0Ui {
       return [Math]::Abs($c.R-24) -le 8 -and [Math]::Abs($c.G-56) -le 8 -and
              [Math]::Abs($c.B-75) -le 8
     }
-    function Require-DockClipping($name,$bounds) {
+    function Get-ProbeCaptureRect($bounds) {
       $client = New-Object Stage0Ui+Rect
       $outer = New-Object Stage0Ui+Rect
       $origin = New-Object Stage0Ui+Point
@@ -228,20 +233,32 @@ public static class Stage0Ui {
       }
       $dx = $origin.x - [Math]::Max($screen.Left,$outer.left)
       $dy = $origin.y - [Math]::Max($screen.Top,$outer.top)
-      $left = $dx + $bounds.X
-      $top = $dy + $bounds.Y
-      $centerX = $left + [int]($bounds.W * 0.72)
-      $centerY = $top + [int]($bounds.H * 0.68)
-      $bottom = $top + $bounds.H
+      return [pscustomobject]@{ L=$dx+$bounds.X; T=$dy+$bounds.Y; W=$bounds.W; H=$bounds.H }
+    }
+    function Test-ProbeClipping($bmp,$rect) {
+      $left = $rect.L
+      $top = $rect.T
+      $bottom = $top + $rect.H
+      $insideLeft = $insideTop = $insideBottom = 0
+      foreach ($f in @(0.10,0.20,0.30,0.40,0.50,0.60,0.70,0.80,0.90)) {
+        $x = $left+[int]($rect.W*$f)
+        $y = $top+[int]($rect.H*$f)
+        if ((Is-ProbeBlue ($bmp.GetPixel($left-8,$y))) -or
+            (Is-ProbeBlue ($bmp.GetPixel($x,$top-8))) -or
+            (Is-ProbeBlue ($bmp.GetPixel($x,$bottom+6)))) { return $false }
+        if (Is-ProbeBlue ($bmp.GetPixel($left+8,$y))) { $insideLeft++ }
+        if (Is-ProbeBlue ($bmp.GetPixel($x,$top+8))) { $insideTop++ }
+        if (Is-ProbeBlue ($bmp.GetPixel($x,$bottom-8))) { $insideBottom++ }
+      }
+      # Text may overlap the inner samples; each edge must still show at least
+      # two thirds background on the inside and none at the outside samples.
+      return ($insideLeft -ge 6 -and $insideTop -ge 6 -and $insideBottom -ge 6)
+    }
+    function Require-DockClipping($name,$bounds) {
+      $rect = Get-ProbeCaptureRect $bounds
       $bmp = [System.Drawing.Bitmap]::new((Join-Path $out $name))
       try {
-        $inside = (Is-ProbeBlue ($bmp.GetPixel($left+8,$centerY))) -and
-                  (Is-ProbeBlue ($bmp.GetPixel($centerX,$top+8))) -and
-                  (Is-ProbeBlue ($bmp.GetPixel($centerX,$bottom-8)))
-        $outside = (Is-ProbeBlue ($bmp.GetPixel($left-8,$centerY))) -or
-                   (Is-ProbeBlue ($bmp.GetPixel($centerX,$top-8))) -or
-                   (Is-ProbeBlue ($bmp.GetPixel($centerX,$bottom+6)))
-        if (!$inside -or $outside) { throw "Rendered page does not match dock clipping in $name" }
+        if (!(Test-ProbeClipping $bmp $rect)) { throw "Rendered page does not match dock clipping in $name (pane $($rect.L),$($rect.T) $($rect.W)x$($rect.H))" }
       } finally { $bmp.Dispose() }
     }
     function Write-ClipboardText($value) {
