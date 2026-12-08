@@ -1,0 +1,389 @@
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 12284a3..69424e4 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -60,7 +60,29 @@ pub(in crate::app) fn trace_tree_probe(ui: &Ui, kind: &str, key: &str, rect: egu
+     }
+ }
+ 
++mod workspace_layout_jump {
++    use crate::egui;
++    include!("workspace_layout_jump.rs");
++}
++#[path = "workspace_outline.rs"]
++mod workspace_outline;
++
++use workspace_layout_jump::LayoutJump;
++
++fn observe_reader_heading(ui: &Ui, node: &Value, rect: egui::Rect, jump: Option<&mut LayoutJump>) {
++    if let Some(jump) = jump
++        && let Some((id, _)) = workspace_outline::anchor_of(node)
++    {
++        jump.observe(id, rect);
++        trace_tree_probe(ui, "reader-heading", &id.to_string(), rect);
++    }
++}
++
+ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec<(String, Value)>) {
++    render_with_jump(ui, pal, salt, node, out, None);
++}
++
++fn render_with_jump(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec<(String, Value)>, mut jump: Option<&mut LayoutJump>) {
+     let kind = text_of(node, "type");
+     let id = text_of(node, "id");
+     match kind.as_str() {
+@@ -68,7 +90,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+             let mut body = |ui: &mut Ui| {
+                 if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+                     for child in children {
+-                        render(ui, pal, salt, child, out);
++                        render_with_jump(ui, pal, salt, child, out, jump.as_deref_mut());
+                     }
+                 }
+             };
+@@ -86,6 +108,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                     .color(pal.text),
+             );
+             trace_tree_probe(ui, "heading", &title, response.rect);
++            observe_reader_heading(ui, node, response.rect, jump);
+         }
+         "text" => {
+             let value = text_of(node, "text");
+@@ -97,6 +120,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                 text = text.strong();
+             }
+             let response = ui.add(egui::Label::new(text).wrap());
++            observe_reader_heading(ui, node, response.rect, jump);
+             if value.starts_with("Не удалось открыть «") {
+                 trace_tree_probe(ui, "read-error", &value, response.rect);
+             }
+@@ -440,16 +464,20 @@ fn workspace_column_scroll(
+     name: &str,
+     height: f32,
+     restored_y: Option<f32>,
++    jumping: bool,
+     contents: impl FnOnce(&mut Ui),
+ ) -> f32 {
+     let salt = ("plugin-workspace-scroll", key, name);
+     let mut scroll = ScrollArea::vertical()
+         .id_salt(salt)
+         .max_height(height)
++        .animated(!jumping)
+         .auto_shrink([false, false]);
+-    if let Some(y) = restored_y {
+-        // A new page must not inherit the previous page's momentum or pending target.
++    if restored_y.is_some() || jumping {
++        // Discard old inertia/animation; a local jump starts from the current offset.
+         let id = ui.make_persistent_id(egui::IdSalt::new(salt));
++        let y = restored_y.or_else(|| egui::scroll_area::State::load(ui.ctx(), id)
++            .map(|state| state.clamped_offset().y)).unwrap_or_default();
+         egui::scroll_area::State::default().store(ui.ctx(), id);
+         scroll = scroll.vertical_scroll_offset(y);
+     }
+@@ -473,7 +501,7 @@ mod reader_scroll_widget_tests {
+             let mut observed = 0.0;
+             let target = state.enter(scope, page).or(simulated_scroll);
+             let mut output = ctx.run_ui(frame_input, |ui| {
+-                observed = workspace_column_scroll(ui, 8, "reader", 270.0, target, |ui| {
++                observed = workspace_column_scroll(ui, 8, "reader", 270.0, target, false, |ui| {
+                     ui.allocate_space(egui::vec2(220.0, 900.0));
+                 });
+             });
+@@ -512,6 +540,7 @@ fn workspace_split(
+     ui: &mut Ui,
+     pal: &Palette,
+     key: u64,
++    allow_outline: bool,
+     node: &mut Value,
+     out: &mut Vec<(String, Value)>,
+ ) {
+@@ -528,6 +557,7 @@ fn workspace_split(
+         let page = raw.get("page")?.as_str().filter(|s| s.len() <= 4096)?;
+         Some((scope.to_owned(), page.to_owned()))
+     })();
++    let outline_visit = node["workspace_outline_visit"].as_u64().filter(|n| allow_outline && *n > 0 && *n <= u64::from(u32::MAX));
+     let Some([files, reader]) = node.get_mut("children")
+         .and_then(Value::as_array_mut).map(Vec::as_mut_slice) else { return };
+     let outer = ui.available_rect_before_wrap();
+@@ -539,8 +569,10 @@ fn workspace_split(
+     let mut reading = ui.data_mut(|d| d.get_temp::<bool>(state)).unwrap_or_default();
+     let scroll_id = ui.scope_id().with(("plugin-reader-scroll-v1", key));
+     let mut reading_scroll = ui.data_mut(|d| d.get_temp::<workspace_reader_scroll::ReaderScroll>(scroll_id)).unwrap_or_default();
++    let outline_state = ui.scope_id().with(("plugin-reader-outline-open", key));
++    let mut outline_open = ui.data_mut(|d| d.get_temp::<bool>(outline_state)).unwrap_or_default();
+     let pane = |ui: &mut Ui, rect: egui::Rect, name: &str, content: &mut Value,
+-                events: &mut Vec<(String, Value)>, restored_y: Option<f32>| {
++                events: &mut Vec<(String, Value)>, restored_y: Option<f32>, mut jump: Option<&mut LayoutJump>| {
+         if rect.width() < 4.0 || rect.height() < 4.0 {
+             return None;
+         }
+@@ -549,28 +581,94 @@ fn workspace_split(
+             .max_rect(rect)
+             .layout(egui::Layout::top_down(egui::Align::Min)));
+         child.set_clip_rect(rect.intersect(ui.clip_rect()));
+-        Some(workspace_column_scroll(&mut child, key, name, rect.height(), restored_y, |ui| {
+-            render(ui, pal, key, content, events)
++        let jumping = jump.as_deref().is_some_and(LayoutJump::is_pending);
++        Some(workspace_column_scroll(&mut child, key, name, rect.height(), restored_y, jumping, |ui| {
++            render_with_jump(ui, pal, key, content, events, jump.as_deref_mut());
++            if let Some(target) = jump {
++                target.finish(ui);
++            }
+         }))
+     };
+     let mut reader_pane = |ui: &mut Ui, mut rect: egui::Rect, tree: &mut Value, events: &mut Vec<(String, Value)>| {
+         if rect.width() < 4.0 || rect.height() < 4.0 {
+             return;
+         }
+-        if let Some(toolbar) = &mut toolbar {
+-            if rect.height() > 40.0 {
+-                let top = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.top() + 30.0));
+-                let mut row = ui.new_child(egui::UiBuilder::new()
+-                    .id_salt(("plugin-history-toolbar", key))
+-                    .max_rect(top)
+-                    .layout(egui::Layout::top_down(egui::Align::Min)));
+-                row.set_clip_rect(top.intersect(ui.clip_rect()));
++        let outline_id = reader_key.as_ref().and_then(|(scope, page)| {
++            outline_visit.filter(|_| !page.is_empty())
++                .map(|visit| ui.scope_id().with(("plugin-outline", key, scope, page, visit)))
++        });
++        let entries = if outline_id.is_some() { workspace_outline::entries(tree) } else { Vec::new() };
++        let has_outline = !entries.is_empty();
++        let mut toggle = None;
++        if (has_outline || toolbar.is_some()) && rect.height() > 40.0 {
++            let top = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.top() + 30.0));
++            let mut row = ui.new_child(egui::UiBuilder::new()
++                .id_salt(("plugin-history-toolbar", key))
++                .max_rect(top)
++                .layout(egui::Layout::top_down(egui::Align::Min)));
++            row.set_clip_rect(top.intersect(ui.clip_rect()));
++            if has_outline {
++                row.horizontal(|ui| {
++                    let button = ui.selectable_label(outline_open, tf!("Оглавление", "Outline"));
++                    trace_tree_probe(ui, "button", "outline_toggle", button.rect);
++                    if button.clicked() { outline_open = !outline_open; }
++                    toggle = Some(button);
++                    if let Some(toolbar) = &mut toolbar {
++                        render(ui, pal, key, toolbar, events);
++                    }
++                });
++            } else if let Some(toolbar) = &mut toolbar {
+                 render(&mut row, pal, key, toolbar, events);
+-                rect.min.y = top.bottom();
+             }
++            rect.min.y = top.bottom();
+         }
++        let mut chosen = None;
++        if let Some(id) = outline_id.filter(|_| has_outline && outline_open && rect.height() >= 88.0) {
++            let side = rect.width() >= 600.0;
++            let gap = workspace_width::GAP;
++            let parts = if side {
++                let x = rect.right() - (rect.width() * 0.30).clamp(196.0, 264.0);
++                let list = egui::Rect::from_min_max(egui::pos2(x, rect.top()), rect.max);
++                rect.max.x = x - gap;
++                ui.painter().vline(x - gap * 0.5, rect.y_range(), Stroke::new(1.0, pal.border));
++                list
++            } else {
++                let y = rect.top() + (rect.height() * 0.42).min(230.0);
++                let list = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), y));
++                rect.min.y = y + gap;
++                ui.painter().hline(rect.x_range(), y + gap * 0.5, Stroke::new(1.0, pal.border));
++                list
++            };
++            let mut area = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(parts)
++                .layout(egui::Layout::top_down(egui::Align::Min)));
++            area.set_clip_rect(parts.intersect(ui.clip_rect()));
++            ScrollArea::vertical().id_salt("outline-list").max_height(parts.height()).auto_shrink(false)
++                .show(&mut area, |ui| {
++                    for entry in &entries {
++                        ui.push_id(entry.anchor, |ui| {
++                            ui.horizontal(|ui| {
++                                ui.add_space(f32::from(entry.level - 1) * 9.0);
++                                let response = ui.add(egui::Button::selectable(false, &entry.title).wrap());
++                                trace_tree_probe(ui, "outline-entry", &entry.anchor.to_string(), response.rect);
++                                if response.has_focus() {
++                                    trace_tree_probe(ui, "outline-focused", &entry.anchor.to_string(), response.rect);
++                                }
++                                if response.clicked() { chosen = Some(entry.anchor); }
++                            });
++                        });
++                    }
++                });
++            if chosen.is_some() && !side {
++                outline_open = false;
++                if let Some(button) = toggle { button.request_focus(); }
++                ui.ctx().request_repaint();
++            }
++        }
++        // Page transitions win if a navigation action and anchor activate in the same frame.
++        let anchor = chosen.filter(|_| events.is_empty()).unwrap_or_default();
++        let mut jump = LayoutJump::new(anchor);
+         let restored = reader_key.as_ref().and_then(|(scope, page)| reading_scroll.enter(scope, page));
+-        if let Some(y) = pane(ui, rect, "reader", tree, events, restored) {
++        if let Some(y) = pane(ui, rect, "reader", tree, events, restored, has_outline.then_some(&mut jump)) {
+             if let Some((_, page)) = &reader_key {
+                 reading_scroll.record(y);
+                 trace_reader_offset(ui, key, page, y);
+@@ -585,7 +683,7 @@ fn workspace_split(
+         let read_rect = egui::Rect::from_min_max(egui::pos2(x + gap, body.top()), body.max);
+         ui.painter().vline(x + gap * 0.5, body.y_range(), Stroke::new(1.0, pal.border));
+         trace_tree_probe(ui, "layout", "wide", body);
+-        pane(ui, file_rect, "files", files, out, None);
++        pane(ui, file_rect, "files", files, out, None, None);
+         reader_pane(ui, read_rect, reader, out);
+     } else {
+         let mut nav = ui.new_child(egui::UiBuilder::new().id_salt(("plugin-workspace-nav", key))
+@@ -604,7 +702,7 @@ fn workspace_split(
+         if reading {
+             reader_pane(ui, content, reader, out);
+         } else {
+-            pane(ui, content, "files", files, out, None);
++            pane(ui, content, "files", files, out, None, None);
+         }
+     }
+     if out[start..].iter().any(|(id, event)| id == "note_tree"
+@@ -616,6 +714,7 @@ fn workspace_split(
+     ui.data_mut(|d| {
+         d.insert_temp(state, reading);
+         d.insert_temp(scroll_id, reading_scroll);
++        d.insert_temp(outline_state, outline_open);
+     });
+     ui.allocate_rect(outer, egui::Sense::hover());
+ }
+@@ -765,7 +864,9 @@ impl TrorApp {
+         } else if panel.tree["type"] == "remote" {
+             super::forge::remote(ui, pal, key, &panel.tree, &mut out);
+         } else if panel.tree["type"] == "workspace_split" {
+-            workspace_split(ui, pal, key, &mut panel.tree, &mut out);
++            let allow_outline = panel.panel == "notes" && self.plugins.worker(panel.plugin)
++                .is_some_and(|worker| worker.id() == "trobsidian");
++            workspace_split(ui, pal, key, allow_outline, &mut panel.tree, &mut out);
+         } else {
+             ScrollArea::vertical()
+             .id_salt(("tror_plugin_pane", key))
+@@ -1162,3 +1263,52 @@ mod note_tree_row_tests {
+             event.get("id").and_then(Value::as_str) == Some("d:Attachments")));
+     }
+ }
++
++#[cfg(test)]
++mod reader_outline_widget_tests {
++    use super::*;
++    use egui_kittest::Harness;
++    use egui_kittest::kittest::{NodeT, Queryable};
++
++    fn document() -> Value {
++        let heading = |anchor| json!({"type":"heading","workspace_anchor":anchor,
++            "workspace_anchor_level":2,"text":"Повторяющийся заголовок"});
++        json!({"type":"workspace_split","workspace_outline_visit":1,
++            "workspace_reader":{"scope":"test","page":"Sample.md"},
++            "children":[{"type":"column","children":[]},{"type":"column","children":[
++                {"type":"column","children":[heading(1),{"type":"space","size":800},
++                    heading(2),{"type":"text","text":"Маркер второй секции"},{"type":"space","size":700}]}
++            ]}]})
++    }
++
++    #[test]
++    fn reader_outline_uses_actual_heading_widgets_without_emitting_plugin_actions() {
++        for (width, keyboard) in [(480.0, true), (1136.0, false)] {
++            let pal = crate::theme::palette(true, 0, &Default::default());
++            let mut harness = Harness::builder().with_size(egui::vec2(width, 630.0))
++                .build_ui_state(|ui, (tree, out): &mut (Value, Vec<(String, Value)>)|
++                    workspace_split(ui, &pal, 7, true, tree, out), (document(), Vec::new()));
++            harness.run_steps(3);
++            if keyboard {
++                harness.get_by_label("Заметка").click();
++                harness.run_steps(3);
++            }
++            harness.get_by_label("Оглавление").click();
++            harness.run_steps(3);
++            let heading = harness.get_all_by_label("Повторяющийся заголовок")
++                .filter(|node| node.accesskit_node().data().role() == egui::accesskit::Role::Button)
++                .nth(1).expect("two clickable duplicate headings in source order");
++            if keyboard {
++                heading.focus();
++                harness.run_steps(2);
++                harness.key_press(egui::Key::Enter);
++            } else {
++                heading.click();
++            }
++            harness.run_steps(3);
++            let marker = harness.get_by_label("Маркер второй секции").rect();
++            assert!(marker.top() > 0.0 && marker.bottom() < 630.0, "{marker:?} for {width}");
++            assert!(harness.state().1.is_empty(), "outline must not emit a file/dock action");
++        }
++    }
++}
+diff --git a/src/app/plugins/workspace_outline.rs b/src/app/plugins/workspace_outline.rs
+new file mode 100644
+index 0000000..618e651
+--- /dev/null
++++ b/src/app/plugins/workspace_outline.rs
+@@ -0,0 +1,67 @@
++use serde_json::Value;
++
++pub(super) struct Entry {
++    pub(super) anchor: u16,
++    pub(super) level: u8,
++    pub(super) title: String,
++}
++
++pub(super) fn anchor_of(node: &Value) -> Option<(u16, u8)> {
++    if !matches!(node["type"].as_str(), Some("heading" | "text")) {
++        return None;
++    }
++    let id = node["workspace_anchor"].as_u64()?;
++    let level = node["workspace_anchor_level"].as_u64()?;
++    ((1..=512).contains(&id) && (1..=6).contains(&level)).then_some((id as u16, level as u8))
++}
++
++/// The plugin emits one direct Markdown column under the reader. Do not
++/// treat labels in toolbars, file trees or deeply nested widgets as headings.
++pub(super) fn entries(reader: &Value) -> Vec<Entry> {
++    let Some(document) = reader["children"].as_array().and_then(|nodes| {
++        nodes.iter().find(|node| node["type"] == "column")
++    }).and_then(|node| node["children"].as_array()) else {
++        return Vec::new();
++    };
++    let mut entries = Vec::new();
++    for node in document {
++        let Some((anchor, level)) = anchor_of(node) else { continue };
++        // The current C protocol supplies a contiguous prefix. Reject repeats,
++        // gaps and second sources rather than jumping to an ambiguous widget.
++        if usize::from(anchor) != entries.len() + 1 {
++            return Vec::new();
++        }
++        let Some(raw_title) = node["text"].as_str().map(str::trim) else { return Vec::new(); };
++        let raw_title = if raw_title.is_empty() { "…" } else { raw_title };
++        let end = raw_title.floor_char_boundary(511);
++        let mut title = raw_title[..end].to_owned();
++        if end != raw_title.len() { title.push('…'); }
++        entries.push(Entry { anchor, level, title });
++    }
++    entries
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use serde_json::json;
++
++    #[test]
++    fn outlines_only_the_markdown_column_and_preserves_duplicate_unicode_titles() {
++        let mark = |id, level| json!({"type":"heading","workspace_anchor":id,"workspace_anchor_level":level,"text":"Повтор 😀"});
++        let reader = json!({"type":"column","children":[mark(44,1),{"type":"column","children":[
++            mark(1,1), {"type":"code","workspace_anchor":12,"workspace_anchor_level":1,"text":"not a heading"},
++            mark(2,3), mark(3,9)
++        ]}]});
++        let got = entries(&reader);
++        assert_eq!(got.iter().map(|e|(e.anchor,e.level,e.title.as_str())).collect::<Vec<_>>(),
++            [(1,1,"Повтор 😀"),(2,3,"Повтор 😀")]);
++    }
++
++    #[test]
++    fn duplicate_ids_are_rejected_instead_of_pointing_to_an_arbitrary_title() {
++        let mark = |text| json!({"type":"heading","workspace_anchor":1,"workspace_anchor_level":1,"text":text});
++        let reader = json!({"type":"column","children":[{"type":"column","children":[mark("A"),mark("B")]}]});
++        assert!(entries(&reader).is_empty());
++    }
++}

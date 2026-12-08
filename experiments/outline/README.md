@@ -51,3 +51,10 @@ that frame so the target appears on the next layout, then restores the normal
 ScrollArea behavior.
 
 Run: `cargo +1.100.1 test --locked --manifest-path experiments/outline/native-scroll/Cargo.toml`.
+
+The preview host patch `docs/proposals/native-outline.patch` now mounts the
+outline in the reader, with a right rail when wide and an in-pane drawer when
+narrow. It takes the renderer's actual heading rectangles and has no path or
+file actions. The candidate is experimental. The workflow tests Windows
+separately before it can be considered for a downloadable build. The current
+dev.8 download does not contain this feature.

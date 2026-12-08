@@ -530,3 +530,24 @@ test('the 512-anchor cap does not hide subsequent Markdown headings', async () =
   assert.equal(heading(h.view,'Heading 513').workspace_anchor,undefined);
   assert.ok(heading(h.view,'Heading 514'));
 });
+
+test('outline view identity stays through repaint but changes on reopening any note or pane', async () => {
+  const name='Папка А/Заметка.MD';
+  const h=await harness({listing:{partial:false,workspace_split:true,items:[{id:'n:'+name,label:'А'}]}});
+  const go=path=>h.click('note_tree',{id:'n:'+path,open:false});
+  h.event('panel_open',{panel:'notes'});
+  h.click('use_project');
+  assert.equal(h.view.workspace_outline_visit,undefined);
+  go(name);
+  const old=h.view.workspace_outline_visit;
+  assert.ok(Number.isInteger(old)&&old>0);
+  h.click('refresh_tree');
+  assert.equal(h.view.workspace_outline_visit,old);
+  go('missing.md');
+  assert.equal(h.view.workspace_outline_visit,old);
+  go(name);
+  const reopened=h.view.workspace_outline_visit;
+  assert.ok(reopened>old);
+  h.event('panel_open',{panel:'notes'});
+  assert.ok(h.view.workspace_outline_visit>reopened);
+});

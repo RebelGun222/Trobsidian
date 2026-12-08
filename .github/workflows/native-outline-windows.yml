@@ -1,0 +1,135 @@
+name: Trobsidian experimental outline on Windows
+on:
+  push:
+    branches: [experiment/outline-anchor-requests]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: trobsidian-native-outline-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash build.sh
+      - run: node --test tests/workspace/isolated.test.mjs tests/reference/fixture.test.mjs experiments/outline/anchor-requests.test.mjs
+      - name: Package the exact tested plugin
+        run: zip 'Trobsidian for windows 0.9.0-dev.9-outline.1.zip' plugin.json plugin.wasm vendor/md4c/LICENSE.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: project-tree-plugin-candidate
+          path: 'Trobsidian for windows 0.9.0-dev.9-outline.1.zip'
+          if-no-files-found: error
+  windows-host:
+    needs: plugin
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Jozef2J/tror
+          ref: 7e1d1c76e7dc260ae9b06bef247e95cefe7f2695
+          path: host
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: project-tree-plugin-candidate
+          path: .baseline
+      - name: Apply the exact host patch on a disposable checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          declare -A normalized=()
+          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch docs/proposals/native-zip-install-gui-probe.patch docs/proposals/native-outline.patch; do
+            patch="$GITHUB_WORKSPACE/.project-note-tree.patch"
+            git show "HEAD:$tracked_patch" > "$patch"
+            states="$(git apply --numstat "$patch")"
+            while IFS=$'\t' read -r added removed path; do
+              if [[ -v 'normalized[$path]' ]]; then continue; fi
+              normalized["$path"]=1
+              if git -C host cat-file -e "HEAD:$path" 2>/dev/null; then
+                git -C host show "HEAD:$path" > "host/$path"
+                want="$(git -C host rev-parse "HEAD:$path")"
+                actual="$(git -C host hash-object --no-filters "$path")"
+                test "$actual" = "$want"
+              fi
+            done <<< "$states"
+            git -C host -c core.autocrlf=false -c core.eol=lf apply --check "$patch"
+            git -C host -c core.autocrlf=false -c core.eol=lf apply "$patch"
+          done
+          cp experiments/outline/native-scroll/src/layout_jump.rs host/src/app/plugins/workspace_layout_jump.rs
+          git -C host diff --check -- Cargo.toml Cargo.lock
+      - name: Test project notes on the actual Windows filesystem
+        working-directory: host
+        shell: pwsh
+        env:
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked --manifest-path crates/trobsidian-vault/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked preview_trobsidian_advertises_separate_vault_without_a_project
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked plugins::note_tree::tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked workspace_width::tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked note_tree_row_tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked workspace_outline::tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked reader_outline_widget_tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build the tested Windows host
+        id: build_host
+        working-directory: host
+        shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          cargo +1.100.1 build --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test real ZIP installation, note history, and outline mouse and keyboard
+        shell: pwsh
+        run: |
+          $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
+          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -NoProject -ReaderHistory -InstallZip -Outline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $check = Get-Content .reader-history-evidence/desktop-checks.json -Raw | ConvertFrom-Json
+          foreach ($flag in @('InstallFromZip','NoProject','EmptyFolderRow','ReaderHistory','ReadBoundary','OutlineWideMouse','OutlineNarrowKeyboard','SeparateBytesUnchanged','StockProfileUnchanged')) {
+            if ($check.$flag -ne $true) { throw "Missing native reader check: $flag" }
+          }
+      - name: Recheck note tree without changing the open TrorPad project
+        if: ${{ always() && steps.build_host.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
+          $appdata = [Environment]::GetFolderPath('ApplicationData')
+          $disposable = Join-Path $appdata 'trobsidian-for-windows-preview\data'
+          if (Test-Path -LiteralPath $disposable) { Remove-Item -LiteralPath $disposable -Recurse -Force }
+          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $check = Get-Content .vault-evidence/desktop-checks.json -Raw | ConvertFrom-Json
+          foreach ($flag in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator','NativeFolderPicker','CancelKeepsNote','SwitchesIndependentFolder','SeparateBytesUnchanged')) {
+            if ($check.$flag -ne $true) { throw "Missing native vault check: $flag" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-outline-evidence
+          path: |
+            .reader-history-evidence/
+            .vault-evidence/
+          include-hidden-files: true
+          if-no-files-found: warn

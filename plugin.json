@@ -1,7 +1,7 @@
 {
   "id": "trobsidian",
   "name": "Trobsidian",
-  "version": "0.9.0-dev.7",
+  "version": "0.9.0-dev.9-outline.1",
   "wasm": "plugin.wasm",
   "permissions": ["fs", "independent_vault"],
   "retired_panels": ["vault"],

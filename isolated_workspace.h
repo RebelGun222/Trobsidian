@@ -3,7 +3,7 @@
 typedef struct {
     int active, partial, workspace_split, native_history, vault_mode;
     char grant[64];
-    unsigned history_len, history_pos, reader_epoch;
+    unsigned history_len, history_pos, reader_epoch, outline_visit;
     char history[WORKSPACE_HISTORY_LIMIT][4096];
     char tree[N];
     char root[4096], requested[4096], note[4096], problem[256];
@@ -87,6 +87,10 @@ static void draw_workspace(void) {
         add(&ui,",\"page\":");
         quote(&ui,workspace.note);
         putc_(&ui,'}');
+        if (*workspace.note) {
+            add(&ui,",\"workspace_outline_visit\":");
+            number(&ui,workspace.outline_visit);
+        }
         if (workspace.native_history && has_history_buttons()) {
             add(&ui,",\"workspace_navigation\":{\"type\":\"row\",\"children\":[");
             history_buttons(&ui);
@@ -299,6 +303,7 @@ static void open_note(int history_target) {
         draw_workspace();
         return;
     }
+    if (!++workspace.outline_visit) ++workspace.outline_visit;
     cp(workspace.note,sizeof workspace.note,workspace.requested);
     cp(workspace.source,sizeof workspace.source,workspace.candidate);
     if (history_target>=0) workspace.history_pos=(unsigned)history_target;
@@ -322,7 +327,13 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
     const char *params = field(message,"params");
     if (!decode(field(params,"name"),event,sizeof event) ||
         !decode(field(params,"panel"),pane,sizeof pane) || !eq(pane,"notes")) return 0;
-    if (eq(event,"panel_open")) { workspace.active = 1; sync_vault(); draw_workspace(); return 0; }
+    if (eq(event,"panel_open")) {
+        workspace.active = 1;
+        if (!++workspace.outline_visit) ++workspace.outline_visit;
+        sync_vault();
+        draw_workspace();
+        return 0;
+    }
     if (workspace.active && eq(event,"vault_changed")) { sync_vault(); draw_workspace(); return 0; }
     if (!workspace.active || !eq(event,"panel") || !decode(field(params,"id"),id,sizeof id)) return 0;
     if (eq(id,"note_path")) {

@@ -1,4 +1,4 @@
-param([switch]$NativeVault,[switch]$NoProject,[switch]$ReaderHistory,[switch]$InstallZip)
+param([switch]$NativeVault,[switch]$NoProject,[switch]$ReaderHistory,[switch]$InstallZip,[switch]$Outline)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
   throw 'Desktop smoke runs on a disposable GitHub-hosted runner'
@@ -6,6 +6,7 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
 $root = (Get-Location).Path
 if ($ReaderHistory -and (!$NativeVault -or !$NoProject)) { throw 'ReaderHistory requires NativeVault and NoProject' }
 if ($InstallZip -and (!$NativeVault -or !$NoProject)) { throw 'InstallZip requires NativeVault and NoProject' }
+if ($Outline -and !$ReaderHistory) { throw 'Outline requires ReaderHistory' }
 $evidenceName = if ($ReaderHistory) { '.reader-history-evidence' } elseif ($NoProject) { '.vault-no-project-evidence' } elseif ($NativeVault) { '.vault-evidence' } else { '.tree-evidence' }
 $out = Join-Path $root $evidenceName
 $bin = Join-Path $env:RUNNER_TEMP ("trobsidian-" + $evidenceName.TrimStart('.'))
@@ -82,7 +83,13 @@ try {
     '# Отдельная база В' | Set-Content -Encoding utf8 (Join-Path $separateC 'Версия.md')
     if ($ReaderHistory) {
       $body = 1..60 | ForEach-Object { "Длинная строка синтетической заметки $_. Проверка прокрутки внутри Trobsidian.", '' }
-      @('# Длинная заметка А','') + $body | Set-Content -Encoding utf8 (Join-Path $separateB 'Чтение А.md')
+      $noteA = @('# Длинная заметка А','') + $body
+      if ($Outline) {
+        $repeat = 'Одинаковый длинный заголовок со словами для переноса в узком окне Trobsidian'
+        $noteA = @('# Длинная заметка А','',('## ' + $repeat),'') + $body +
+          @(('## ' + $repeat),'','Второй настоящий заголовок.','') + $body
+      }
+      $noteA | Set-Content -Encoding utf8 (Join-Path $separateB 'Чтение А.md')
       @('# Длинная заметка Б','') + $body | Set-Content -Encoding utf8 (Join-Path $separateB 'Чтение Б.md')
       $prefix = "# Граница 512 КиБ`n`n"
       $tail = "## Конец граничной заметки`n"
@@ -554,6 +561,53 @@ public static class Stage0Ui {
       Write-Output "Reader history offsets observed in actual native panes: $startA -> $offsetA -> $startB -> $returned -> $returnedB"
     }
 
+    function Test-Outline($flags) {
+      $file = 'Чтение А.md'
+      Resize-Editor 1140
+      Click-Probe 'leaf' "n:$file"
+      Click-Probe 'button' 'outline_toggle'
+      $null = Read-Probe 'outline-entry' '2'
+      $before = Log-Size
+      Click-Probe 'outline-entry' '3'
+      $wide = Read-ReaderScroll $file $before 1000
+      $null = Read-Probe 'reader-heading' '3' -afterChars $before
+      Capture 'outline-01-second-duplicate-wide.png'
+      $flags.OutlineWideMouse = $true
+
+      # Leave the reader near the first duplicate to prove the keyboard jump is new.
+      $before = Log-Size
+      Click-Probe 'outline-entry' '2'
+      $first = Read-ReaderScroll $file $before
+      if ($first -ge 400 -or $wide -lt 1000) { throw 'Duplicate headings did not target separate positions' }
+      Click-Probe 'button' 'outline_toggle'
+      $narrowLayout = Log-Size
+      Resize-Editor 540
+      $null = Read-Probe 'layout' 'narrow_reader' -afterChars $narrowLayout
+      $before = Log-Size
+      Click-Probe 'button' 'outline_toggle'
+      $null = Read-Probe 'outline-entry' '3' -afterChars $before
+      Capture 'outline-02-narrow-choices.png'
+      $focusDigest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+        [Text.Encoding]::UTF8.GetBytes('3'))).ToLowerInvariant()
+      $focused = $false
+      $startTab = Log-Size
+      for ($i = 0; $i -lt 20; $i++) {
+        [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+        Start-Sleep -Milliseconds 180
+        $log = [string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)
+        $log = $log.Substring([Math]::Min($startTab,$log.Length))
+        if ($log -match "\[trob-tree\] outline-focused $focusDigest ") { $focused = $true; break }
+      }
+      if (!$focused) { Capture 'outline-no-keyboard-focus.png'; throw 'Tab could not reach the second duplicate heading' }
+      $before = Log-Size
+      [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+      $narrow = Read-ReaderScroll $file $before 1000
+      $null = Read-Probe 'reader-heading' '3' -afterChars $before
+      Capture 'outline-03-second-duplicate-keyboard.png'
+      Write-Output "Outline offsets of first duplicate, wide second, narrow second: $first -> $wide -> $narrow"
+      $flags.OutlineNarrowKeyboard = $true
+    }
+
     $report = [ordered]@{ PhpDirtyBefore=$false; Bound=$false; NoteA=$false; NoteB=$false; BomCrLf=$false; InvalidEncoding=$false; PhpExactAfter=$false; DiskUnchanged=$false; StockProfileUnchanged=$false; WideSidebar=$false; NarrowNavigator=$false }
     if ($NativeVault) {
       $report.NativeFolderPicker = $false
@@ -564,6 +618,10 @@ public static class Stage0Ui {
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
       if ($InstallZip) { $noProjectReport.InstallFromZip = $false }
+      if ($Outline) {
+        $noProjectReport.OutlineWideMouse = $false
+        $noProjectReport.OutlineNarrowKeyboard = $false
+      }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
         $noProjectReport.ReaderHistory = $false
@@ -609,6 +667,7 @@ public static class Stage0Ui {
           Capture 'boundary-02-over-limit-preserves-note.png'
           $noProjectReport.ReadBoundary = $true
         }
+        if ($Outline) { Test-Outline $noProjectReport }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
         $noProjectReport.SeparateBytesUnchanged = $true
         if ((Profile-Hashes $stock) -cne $stockBefore) { throw 'Changed stock TrorPad profile' }
