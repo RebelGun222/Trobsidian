@@ -503,8 +503,9 @@ public static class Stage0Ui {
 
     Require-FixtureUnchanged
     Write-Output 'Native menu and PHP switch hid the local child; switching back reused one instance.'
-    if (!$forwardExit -or !$backwardExit) {
-      throw "Tab left WebView for native TrorPad: forward=$forwardExit backward=$backwardExit"
+    if (!$forwardExit -or !$backwardExit -or (Count-State 'keyboard exit forward') -ne 1 -or
+        (Count-State 'keyboard exit backward') -ne 1) {
+      throw "Expected one controller keyboard exit each way and native TrorPad focus: forward=$forwardExit backward=$backwardExit"
     }
   } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }
 } finally { Stop-Transcript }

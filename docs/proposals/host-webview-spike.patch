@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 88eaf76..1ea49ca 100644
+index 88eaf76..cf27bbc 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -146,7 +146,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -524,7 +524,12 @@ index 88eaf76..1ea49ca 100644
  [[package]]
  name = "thiserror"
  version = "1.0.69"
-@@ -5379,6 +5683,7 @@ dependencies = [
+@@ -5375,10 +5679,12 @@ dependencies = [
+  "vt100",
+  "wasmi",
+  "wat",
++ "webview2-com",
+  "windows 0.52.0",
   "windows-native-keyring-store",
   "windows-sys 0.61.2",
   "winresource",
@@ -532,7 +537,7 @@ index 88eaf76..1ea49ca 100644
  ]
  
  [[package]]
-@@ -5966,6 +6271,18 @@ dependencies = [
+@@ -5966,6 +6272,18 @@ dependencies = [
   "wasm-bindgen",
  ]
  
@@ -551,7 +556,7 @@ index 88eaf76..1ea49ca 100644
  [[package]]
  name = "webpki-root-certs"
  version = "1.0.12"
-@@ -5975,6 +6292,40 @@ dependencies = [
+@@ -5975,6 +6293,40 @@ dependencies = [
   "rustls-pki-types",
  ]
  
@@ -592,7 +597,7 @@ index 88eaf76..1ea49ca 100644
  [[package]]
  name = "weezl"
  version = "0.1.12"
-@@ -6016,8 +6367,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -6016,8 +6368,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ad661da2ee99f208c30090b585284b2ab5b8bf2358ddf2d2215592808ec62f1a"
  dependencies = [
   "arrayvec",
@@ -603,7 +608,7 @@ index 88eaf76..1ea49ca 100644
   "bitflags 2.13.2",
   "bytemuck",
   "cfg_aliases 0.2.2",
-@@ -6153,7 +6504,7 @@ dependencies = [
+@@ -6153,7 +6505,7 @@ dependencies = [
   "windows-core 0.52.0",
   "windows-implement 0.52.0",
   "windows-interface 0.52.0",
@@ -612,7 +617,7 @@ index 88eaf76..1ea49ca 100644
  ]
  
  [[package]]
-@@ -6183,7 +6534,7 @@ version = "0.52.0"
+@@ -6183,7 +6535,7 @@ version = "0.52.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "33ab640c8d7e35bf8ba19b884ba838ceb4fba93a4e8c65a9059d08afcfc683d9"
  dependencies = [
@@ -621,7 +626,7 @@ index 88eaf76..1ea49ca 100644
  ]
  
  [[package]]
-@@ -6196,7 +6547,7 @@ dependencies = [
+@@ -6196,7 +6548,7 @@ dependencies = [
   "windows-interface 0.58.0",
   "windows-result 0.2.0",
   "windows-strings 0.1.0",
@@ -630,7 +635,7 @@ index 88eaf76..1ea49ca 100644
  ]
  
  [[package]]
-@@ -6324,7 +6675,7 @@ version = "0.2.0"
+@@ -6324,7 +6676,7 @@ version = "0.2.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "1d1043d8214f791817bab27572aaa8af63732e11bf84aa21a45a78d6c317ae0e"
  dependencies = [
@@ -639,7 +644,7 @@ index 88eaf76..1ea49ca 100644
  ]
  
  [[package]]
-@@ -6343,7 +6694,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -6343,7 +6695,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "4cd9b125c486025df0eabcb585e62173c6c9eddcec5d117d3b6e8c30e2ee4d10"
  dependencies = [
   "windows-result 0.2.0",
@@ -648,7 +653,7 @@ index 88eaf76..1ea49ca 100644
  ]
  
  [[package]]
-@@ -6355,13 +6706,22 @@ dependencies = [
+@@ -6355,13 +6707,22 @@ dependencies = [
   "windows-link",
  ]
  
@@ -672,7 +677,7 @@ index 88eaf76..1ea49ca 100644
  ]
  
  [[package]]
-@@ -6370,7 +6730,7 @@ version = "0.59.0"
+@@ -6370,7 +6731,7 @@ version = "0.59.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
  dependencies = [
@@ -681,7 +686,7 @@ index 88eaf76..1ea49ca 100644
  ]
  
  [[package]]
-@@ -6382,20 +6742,35 @@ dependencies = [
+@@ -6382,20 +6743,35 @@ dependencies = [
   "windows-link",
  ]
  
@@ -724,7 +729,7 @@ index 88eaf76..1ea49ca 100644
  ]
  
  [[package]]
-@@ -6407,18 +6782,45 @@ dependencies = [
+@@ -6407,18 +6783,45 @@ dependencies = [
   "windows-link",
  ]
  
@@ -770,7 +775,7 @@ index 88eaf76..1ea49ca 100644
  [[package]]
  name = "windows_i686_gnu"
  version = "0.52.6"
-@@ -6431,24 +6833,48 @@ version = "0.52.6"
+@@ -6431,24 +6834,48 @@ version = "0.52.6"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
  
@@ -819,7 +824,7 @@ index 88eaf76..1ea49ca 100644
  [[package]]
  name = "windows_x86_64_msvc"
  version = "0.52.6"
-@@ -6573,6 +6999,42 @@ version = "0.6.4"
+@@ -6573,6 +7000,42 @@ version = "0.6.4"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
  
@@ -863,7 +868,7 @@ index 88eaf76..1ea49ca 100644
  name = "x11"
  version = "2.21.0"
 diff --git a/Cargo.toml b/Cargo.toml
-index 1dc27f1..7c40fbc 100644
+index 1dc27f1..78d957c 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -6,6 +6,9 @@ edition = "2024"
@@ -871,16 +876,17 @@ index 1dc27f1..7c40fbc 100644
  repository = "https://github.com/Jozef2J/tror"
  
 +[features]
-+trobsidian-webview-spike = ["dep:wry"]
++trobsidian-webview-spike = ["dep:wry", "dep:webview2-com", "windows-sys/Win32_UI_Input_KeyboardAndMouse"]
 +
  [dependencies]
  arboard = { version = "3.6", default-features = false }
  aes = "0.9"
-@@ -62,6 +65,7 @@ winresource = "0.1"
+@@ -62,6 +65,8 @@ winresource = "0.1"
  drag = "2.1.1"
  
  [target.'cfg(windows)'.dependencies]
 +wry = { version = "=0.58.2", optional = true, default-features = false }
++webview2-com = { version = "=0.39.1", optional = true }
  windows-native-keyring-store = "1.1.0"
  windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
  windows = { version = "0.52", features = ["implement", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
@@ -1043,19 +1049,29 @@ index 0000000..6907fd2
 +}
 diff --git a/src/app/webview_spike.rs b/src/app/webview_spike.rs
 new file mode 100644
-index 0000000..67ca078
+index 0000000..a1d8271
 --- /dev/null
 +++ b/src/app/webview_spike.rs
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,290 @@
 +#![cfg(all(windows, feature = "trobsidian-webview-spike"))]
 +
 +use std::borrow::Cow;
 +
 +use eframe::egui;
 +use raw_window_handle::{HasWindowHandle, RawWindowHandle};
++use webview2_com::{
++    MoveFocusRequestedEventHandler,
++    Microsoft::Web::WebView2::Win32::{
++        COREWEBVIEW2_MOVE_FOCUS_REASON, COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT,
++        COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS,
++    },
++};
 +use windows_sys::Win32::{
-+    Foundation::RECT,
-+    UI::WindowsAndMessaging::{GUITHREADINFO, GetClientRect, GetForegroundWindow, GetGUIThreadInfo, IsChild},
++    Foundation::{HWND, RECT},
++    UI::{
++        Input::KeyboardAndMouse::{GetFocus, SetFocus},
++        WindowsAndMessaging::{GUITHREADINFO, GetClientRect, GetForegroundWindow, GetGUIThreadInfo, IsChild, IsWindowVisible},
++    },
 +};
 +use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, dpi::{PhysicalPosition, PhysicalSize}, http};
 +
@@ -1200,6 +1216,10 @@ index 0000000..67ca078
 +                .build_as_child(frame);
 +            match created {
 +                Ok(view) => {
++                    if let Err(error) = install_tab_exit(&view, parent) {
++                        self.fail(ctx, error);
++                        return;
++                    }
 +                    self.child = Some(view);
 +                    self.bounds = Some(bounds);
 +                    eprintln!("[trob-webview-spike] created");
@@ -1239,21 +1259,57 @@ index 0000000..67ca078
 +    }
 +}
 +
++/// Register only on this controller. The handler holds window IDs, not the
++/// controller; Wry closes the controller (and its subscriptions) on drop.
++fn install_tab_exit(view: &WebView, parent: isize) -> Result<(), impl std::fmt::Display> {
++    let child = wry::WebViewExtWindows::hwnd(view).0 as isize;
++    let handler = MoveFocusRequestedEventHandler::create(Box::new(move |_, args| {
++        let Some(args) = args else { return Ok(()); };
++        let mut reason = COREWEBVIEW2_MOVE_FOCUS_REASON::default();
++        unsafe { args.Reason(&mut reason)?; }
++        let direction = match reason {
++            COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT => "forward",
++            COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS => "backward",
++            _ => return Ok(()),
++        };
++        let child = child as HWND;
++        let parent = parent as HWND;
++        if !child_owns_focus(parent, child) || unsafe { IsWindowVisible(child) == 0 } {
++            return Ok(());
++        }
++        // Already on the UI thread; never report handled before verifying the
++        // move. This doesn't install an accelerator or consume in-page Tab.
++        unsafe {
++            SetFocus(parent);
++            if GetFocus() == parent {
++                args.SetHandled(true)?;
++                eprintln!("[trob-webview-spike] keyboard exit {direction}");
++            }
++        }
++        Ok(())
++    }));
++    let mut token = 0;
++    unsafe { wry::WebViewExtWindows::controller(view).add_MoveFocusRequested(&handler, &mut token) }
++}
++
++fn child_owns_focus(parent: HWND, child: HWND) -> bool {
++    let mut info = GUITHREADINFO::default();
++    info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
++    unsafe {
++        !child.is_null()
++            && GetForegroundWindow() == parent
++            && GetGUIThreadInfo(0, &mut info) != 0
++            && !info.hwndFocus.is_null()
++            && (info.hwndFocus == child || IsChild(child, info.hwndFocus) != 0)
++    }
++}
++
 +/// Only reclaim focus if this editor is foreground and its WebView owns
 +/// keyboard focus. Never steal focus from another native window or control.
 +fn restore_host_focus(view: &WebView, parent: Option<isize>) -> bool {
 +    let Some(parent) = parent else { return false; };
 +    let child = wry::WebViewExtWindows::hwnd(view).0;
-+    let mut info = GUITHREADINFO::default();
-+    info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
-+    let owns_focus = unsafe {
-+        GetForegroundWindow() == parent as _
-+            && GetGUIThreadInfo(0, &mut info) != 0
-+            && !child.is_null()
-+            && !info.hwndFocus.is_null()
-+            && (info.hwndFocus == child || IsChild(child, info.hwndFocus) != 0)
-+    };
-+    if !owns_focus { return false; }
++    if !child_owns_focus(parent as _, child) { return false; }
 +    match view.focus_parent() {
 +        Ok(()) => {
 +            eprintln!("[trob-webview-spike] returned keyboard focus to editor");
