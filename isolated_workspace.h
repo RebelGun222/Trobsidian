@@ -1,7 +1,10 @@
 /* One synchronous worker per plugin. No background I/O in this stage. */
+#define WORKSPACE_HISTORY_LIMIT 32
 typedef struct {
     int active, partial, workspace_split, vault_mode;
     char grant[64];
+    unsigned history_len, history_pos;
+    char history[WORKSPACE_HISTORY_LIMIT][4096];
     char tree[N];
     char root[4096], requested[4096], note[4096], problem[256];
     char source[N], candidate[N];
@@ -125,6 +128,12 @@ static void draw_workspace(void) {
     if (*workspace.problem) textnode(&ui,"text",workspace.problem);
     if (*workspace.note) {
         if (!split) rule(&ui);
+        if (workspace.history_pos || workspace.history_pos+1<workspace.history_len) {
+            startcol(&ui,"row");
+            if (workspace.history_pos) button(&ui,"note_back","Назад",0);
+            if (workspace.history_pos+1<workspace.history_len) button(&ui,"note_forward","Вперёд",0);
+            endcol(&ui);
+        }
         muted(&ui,workspace.note);
         gap(&ui,8);
         const char *content = workspace.source;
@@ -161,6 +170,7 @@ static int refresh_tree(void) {
 }
 
 static void clear_view(void) {
+    workspace.history_len = workspace.history_pos = 0;
     workspace.requested[0] = workspace.note[0] = workspace.source[0] = workspace.tree[0] = 0;
     workspace.problem[0] = 0;
     workspace.partial = workspace.workspace_split = 0;
@@ -213,7 +223,20 @@ static void bind_project(void) {
     draw_workspace();
 }
 
-static void open_note(void) {
+static void remember_visit(void) {
+    if (workspace.history_len && eq(workspace.history[workspace.history_pos],workspace.note)) return;
+    unsigned next = workspace.history_len ? workspace.history_pos+1 : 0;
+    if (next == WORKSPACE_HISTORY_LIMIT) {
+        for (unsigned i=1;i<WORKSPACE_HISTORY_LIMIT;i++)
+            cp(workspace.history[i-1],sizeof workspace.history[i-1],workspace.history[i]);
+        next--;
+    }
+    cp(workspace.history[next],sizeof workspace.history[next],workspace.note);
+    workspace.history_len = next+1;
+    workspace.history_pos = next;
+}
+
+static void open_note(int history_target) {
     char project[4096];
     if (!*workspace.root) {
         workspace_error("Сначала разрешите чтение из папки проекта.");
@@ -250,6 +273,8 @@ static void open_note(void) {
     }
     cp(workspace.note,sizeof workspace.note,workspace.requested);
     cp(workspace.source,sizeof workspace.source,workspace.candidate);
+    if (history_target>=0) workspace.history_pos=(unsigned)history_target;
+    else remember_visit();
     workspace.problem[0] = 0;
     draw_workspace();
 }
@@ -286,14 +311,20 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
         } else if (!*workspace.root || !current_project(project) || !eq(workspace.root,project))
             workspace_error("Проект TrorPad изменился. Вернитесь к исходному проекту или выберите текущий.");
         else { refresh_tree(); draw_workspace(); }
+    } else if (eq(id,"note_back") || eq(id,"note_forward")) {
+        if (workspace.vault_mode && !current_grant(params)) return 0;
+        int target=(int)workspace.history_pos+(eq(id,"note_back")?-1:1);
+        if (target<0 || (unsigned)target>=workspace.history_len) return 0;
+        cp(workspace.requested,sizeof workspace.requested,workspace.history[target]);
+        open_note(target);
     } else if (eq(id,"note_tree")) {
         if (workspace.vault_mode && !current_grant(params)) return 0;
         char selected[4100];
         if (*workspace.tree && decode(field(field(params,"value"),"id"),selected,sizeof selected)
             && starts(selected,"n:") && valid_note(selected+2) && len(selected+2)<sizeof workspace.requested) {
             cp(workspace.requested,sizeof workspace.requested,selected+2);
-            open_note();
+            open_note(-1);
         }
-    } else if (eq(id,"open_note") && !workspace.vault_mode) open_note();
+    } else if (eq(id,"open_note") && !workspace.vault_mode) open_note(-1);
     return 0;
 }

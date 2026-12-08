@@ -32,9 +32,12 @@ async function harness({ listing = null, vaultCap = false } = {}) {
       case 'list_vault_notes':
         if (!vault || params.grant !== vault.grant) throw new Error('stale grant');
         return vault.listing;
-      case 'read_vault_note':
-        if (!vault || params.grant !== vault.grant || params.path !== 'same.md') throw new Error('stale/missing');
-        return vault.content;
+      case 'read_vault_note': {
+        if (!vault || params.grant !== vault.grant) throw new Error('stale/missing');
+        const text = vault.files ? vault.files[params.path] : params.path === 'same.md' ? vault.content : undefined;
+        if (typeof text !== 'string') throw new Error('missing');
+        return text;
+      }
       case 'info': return { root: activeRoot, path: activeNative, syntax: 'PHP' };
       case 'list_notes':
         if (!listing) throw new Error('unsupported API');
@@ -292,4 +295,79 @@ test('independent vault reads without a TrorPad project and discards old-generat
   clickNote('generation-two');
   assert.equal(calls('read_vault_note').length, 2);
   for (const method of ['info','list_notes','read_file']) assert.equal(calls(method).length, 0);
+});
+
+test('in-pane note history skips duplicate visits, survives read failures, and replaces the forward branch', async()=>{
+  const listing={partial:false, workspace_split:true, items:[
+    {id:'n:Папка А/Заметка.MD',label:'А'},
+    {id:'n:Папка Б/Заметка.md',label:'Б'},
+    {id:'n:Третья.md',label:'В'},
+  ]};
+  const h=await harness({listing});
+  const go=id=>h.click('note_tree',{id:'n:'+id,open:false});
+  const has=id=>nodes(h.view).some(n=>n.id===id);
+  h.files.set('/vault/Третья.md','# Заметка В');
+  h.event('panel_open',{panel:'notes'});
+  h.click('use_project');
+  go('Папка А/Заметка.MD');
+  go('Папка А/Заметка.MD');
+  assert.equal(has('note_back'),false);
+  go('Папка Б/Заметка.md');
+  assert.ok(has('note_back'));
+  h.files.delete('/vault/Папка А/Заметка.MD');
+  h.click('note_back');
+  assert.ok(heading(h.view,'Заметка Б'));
+  assert.ok(has('note_back'));
+  h.files.set('/vault/Папка А/Заметка.MD','# Заметка А');
+  h.click('note_back');
+  assert.ok(heading(h.view,'Заметка А'));
+  assert.ok(has('note_forward'));
+  h.click('note_forward');
+  assert.ok(heading(h.view,'Заметка Б'));
+  h.click('note_back');
+  go('Третья.md');
+  assert.ok(heading(h.view,'Заметка В'));
+  assert.equal(has('note_forward'),false);
+  h.setRoot('/elsewhere');
+  h.click('use_project');
+  assert.equal(has('note_back'),false);
+  assert.ok(!heading(h.view,'Заметка В'));
+});
+
+test('the in-pane history caps retained paths to 32 successful visits', async()=>{
+  const files=Array.from({length:36},(_,i)=>'History '+i+'.md');
+  const h=await harness({listing:{partial:false,items:files.map(label=>({id:'n:'+label,label}))}});
+  h.event('panel_open',{panel:'notes'});
+  h.click('use_project');
+  for(const [i,name] of files.entries()){
+    h.files.set('/vault/'+name,'# History '+i);
+    h.click('note_tree',{id:'n:'+name,open:false});
+  }
+  for(let i=0;i<35;i++) h.click('note_back');
+  assert.ok(heading(h.view,'History 4'));
+  assert.ok(!nodes(h.view).some(n=>n.id==='note_back'));
+});
+
+test('in-pane history from another vault grant cannot reopen a note', async()=>{
+  const listing={partial:false,workspace_split:true,items:['same.md','other.md'].map(label=>({id:'n:'+label,label}))};
+  const h=await harness({vaultCap:true});
+  const mk=(grant,label)=>({grant,label,listing,files:{'same.md':'# A '+label,'other.md':'# B '+label}});
+  const readCount=()=>h.calls.filter(x=>x.method==='read_vault_note').length;
+  const open=(grant,file)=>h.click('note_tree',{id:'n:'+file,open:false},'notes',grant);
+  h.event('panel_open',{panel:'notes'});
+  h.setVault(mk('old','Старая'));
+  h.event('vault_changed',{panel:'notes'});
+  open('old','same.md');
+  open('old','other.md');
+  h.setVault(mk('new','Новая'));
+  h.event('vault_changed',{panel:'notes'});
+  open('new','same.md');
+  open('new','other.md');
+  const before=readCount();
+  h.click('note_back',null,'notes','old');
+  assert.equal(readCount(),before);
+  assert.ok(heading(h.view,'B Новая'));
+  h.click('note_back',null,'notes','new');
+  assert.equal(readCount(),before+1);
+  assert.ok(heading(h.view,'A Новая'));
 });

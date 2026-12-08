@@ -1,0 +1,17 @@
+name: Trobsidian note history experiment
+on:
+  push:
+    branches: [experiment/native-note-history]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash build.sh
+      - run: node --test tests/workspace/isolated.test.mjs tests/reference/fixture.test.mjs
