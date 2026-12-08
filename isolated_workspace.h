@@ -7,7 +7,8 @@ typedef struct {
     char history[WORKSPACE_HISTORY_LIMIT][4096];
     char tree[N];
     char root[4096], requested[4096], note[4096], problem[256];
-    char source[N], candidate[N];
+    // The host accepts N bytes of UTF-8 note content; reserve its C terminator.
+    char source[N+1], candidate[N+1];
 } Workspace;
 
 static Workspace workspace;

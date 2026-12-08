@@ -418,3 +418,28 @@ test('a toolbar-capable host receives in-pane history controls separately from t
   assert.deepEqual(h.view.workspace_navigation.children.map(n=>n.id),['note_forward']);
   assert.ok(heading(h.view,'Заметка А'));
 });
+
+test('native vault opens exactly 512 KiB without losing the final Markdown block', async () => {
+  const h = await harness({vaultCap:true});
+  const folder = 'test-grant';
+  const limit = 512 * 1024;
+  const start = '# Начало\n\n', end = '\n\n## Последний блок\n';
+  const bytes = text => enc.encode(text).length;
+  const textAt = size => start + 'a'.repeat(size - bytes(start) - bytes(end)) + end;
+  const makeItem = name => ({id:'n:'+name,label:name});
+  const exact = 'Ровно.MARKDOWN', over = 'Лишний байт.md', normal = 'Начальная.md';
+  const open = name => h.click('note_tree', {id:'n:'+name,open:false}, 'notes', folder);
+  h.event('panel_open', {panel:'notes'});
+  h.setVault({grant:folder,label:'Boundary fixture',
+    files:{[normal]:'# Начальная заметка',[exact]:textAt(limit),[over]:textAt(limit+1)},
+    listing:{partial:false,workspace_split:true,items:[normal,exact,over].map(makeItem)}});
+  h.event('vault_changed', {panel:'notes'});
+  assert.equal(bytes(textAt(limit)),limit);
+  open(normal);
+  assert.ok(heading(h.view,'Начальная заметка'));
+  open(exact);
+  assert.ok(heading(h.view,'Последний блок'),'the valid boundary note must render through its final heading');
+  open(over);
+  assert.ok(heading(h.view,'Последний блок'),'an over-limit reply must not replace the current note');
+  assert.match(JSON.stringify(h.view),/Не удалось открыть «Лишний байт\.md»/);
+});
