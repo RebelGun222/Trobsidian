@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   windows-native-fixture:
     runs-on: windows-2025
@@ -19,6 +20,15 @@ jobs:
           ref: 7e1d1c76e7dc260ae9b06bef247e95cefe7f2695
           path: host
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: trobsidian-install
+          path: .baseline
+          github-token: ${{ github.token }}
+          run-id: 47903365673
       - name: Apply native-only patch to the disposable host checkout
         shell: bash
         run: |
@@ -51,3 +61,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo +1.100.1 test --locked --features trobsidian-native-spike app::native_surface::tests:: -- --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise the native note pane on the Windows desktop
+        shell: pwsh
+        run: |
+          $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
+          pwsh -NoProfile -STA -File ./.github/smoke/host-native-spike.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-surface-evidence
+          path: .native-evidence/
+          include-hidden-files: true
+          if-no-files-found: warn

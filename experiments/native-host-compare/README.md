@@ -24,3 +24,17 @@ the host; the fixture uses the host's exact egui version in a small test crate.
 The reader understands only the synthetic subset (heading, prose, bullets,
 literal text). It is not CommonMark, not ready for note links or user files,
 not Live Preview, and not a substitute for the API/distribution decision.
+
+## Windows desktop evidence
+
+The verification workflow first builds and runs the surface tests, then opens
+the real TrorPad Plugins menu with the pinned dev.2 ZIP and checks synthetic
+PHP isolation, reading paint, wheel input, and draft mode switching. The
+runner-only second opt-in `TROR_NATIVE_SPIKE_TRACE=1` exposes the toggle/scroll
+coordinates and scroll offset on stderr, no note text or storage access.
+Screenshots and independently checked clipboard/dirty-title/hash results are
+kept under the workflow evidence; network telemetry covers startup until
+eight seconds after paint, with TCP and UDP loopback calibration. No firewall
+block is installed. There is not yet a separate stock-host control, and
+existing host network traffic is reported separately, not called a renderer
+connection.
