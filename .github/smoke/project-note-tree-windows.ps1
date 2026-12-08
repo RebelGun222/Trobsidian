@@ -112,6 +112,34 @@ public static class Stage0Ui {
   [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd,ref Point p);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
   [DllImport("user32.dll")] static extern bool IsChild(IntPtr hwnd,IntPtr child);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr hwnd,EnumWindowsProc callback,IntPtr data);
+  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr hwnd,int id);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+  public static string ClickNativeSelectFolder(IntPtr hwnd) {
+    if (GetForegroundWindow()!=hwnd || Title(hwnd)!="Select Folder" || ClassName(hwnd)!="#32770") return "";
+    IntPtr button=GetDlgItem(hwnd,1);
+    if (!IsSelectButton(button)) {
+      button=IntPtr.Zero;
+      EnumChildWindows(hwnd,(child,data) => {
+        if (!IsSelectButton(child)) return true;
+        button=child; return false;
+      },IntPtr.Zero);
+    }
+    if (button!=IntPtr.Zero && GetWindowRect(button,out Rect b) &&
+        ClickOwnedScreenPoint(hwnd,(b.left+b.right)/2,(b.top+b.bottom)/2)) return "native Button";
+    // Evidence from Windows Server 2025, English, at real 96 DPI. Both captions
+    // and folder contents are still checked by the real picker/reading scenario.
+    if (GetDpiForWindow(hwnd)==96 && GetWindowRect(hwnd,out Rect r)) {
+      int width=r.right-r.left, height=r.bottom-r.top;
+      if (width>=540 && width<=760 && height>=400 && height<=650 &&
+          ClickOwnedScreenPoint(hwnd,r.right-171,r.bottom-31)) return "calibrated dialog footer";
+    }
+    return "";
+  }
+  static bool IsSelectButton(IntPtr hwnd) {
+    return hwnd!=IntPtr.Zero && ClassName(hwnd)=="Button" &&
+      IsWindowVisible(hwnd) && IsWindowEnabled(hwnd) && Title(hwnd).Replace("&","")=="Select Folder";
+  }
   public static bool ClickOwnedScreenPoint(IntPtr hwnd,int x,int y) {
     if (GetForegroundWindow()!=hwnd) return false;
     Point absolute=new Point{x=x,y=y};
@@ -318,7 +346,14 @@ public static class Stage0Ui {
           }
           if ($clicked) { break }
         }
-        if (!$clicked) { Capture 'picker-confirm-not-found.png' $dialog; throw 'No clickable Select Folder button in the owned native dialog' }
+        if (!$clicked) {
+          $fallback = [Stage0Ui]::ClickNativeSelectFolder($dialog)
+          if (!$fallback) {
+            Capture 'picker-confirm-not-found.png' $dialog
+            throw 'No clickable Select Folder button in the owned native dialog'
+          }
+          Write-Output "Clicked system picker via $fallback."
+        }
       }
       for ($i=0; $i -lt 35; $i++) {
         if ([Stage0Ui]::GetForegroundWindow() -eq $h) { Start-Sleep -Milliseconds 450; return }
