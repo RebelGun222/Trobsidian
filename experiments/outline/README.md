@@ -41,3 +41,13 @@ Run: `node --test experiments/outline/anchor-requests.test.mjs`.
 
 The ordinal is not a permanent wiki-link identifier and only has meaning in
 the exact parsed view; it must not be persisted in note history as a link.
+
+The separate egui 0.37 layout probe now exercises the scroll primitive on
+actual widget rectangles, including a wrapped duplicate and a clamped jump at
+the end of a note. It is not wired into TrorPad's reader yet. Use a host-local
+one-shot request; prevent an older animated scroll from taking priority on its
+application frame. The probe explicitly disables the ScrollArea animation for
+that frame so the target appears on the next layout, then restores the normal
+ScrollArea behavior.
+
+Run: `cargo +1.100.1 test --locked --manifest-path experiments/outline/native-scroll/Cargo.toml`.
