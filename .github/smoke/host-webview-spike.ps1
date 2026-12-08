@@ -5,6 +5,8 @@ $bin = Join-Path $env:RUNNER_TEMP 'trobsidian-webview'
 $vault = Join-Path $bin 'База с пробелом'
 New-Item -ItemType Directory -Force $out,$bin | Out-Null
 Start-Transcript -Path (Join-Path $out 'run.txt')
+$auditEnabled = $env:TROB_AUDIT_WFP -eq 'true'
+$auditBackup = $null
 try {
   $release = 'https://github.com/Jozef2J/tror/releases/download/v0.54.0'
   $exe = Join-Path $bin 'trorpad.exe'
@@ -117,6 +119,12 @@ public static class Stage0Ui {
 '@
   [Stage0Ui]::SetProcessDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
   [Stage0Ui]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
+  if ($auditEnabled) {
+    . (Join-Path $PSScriptRoot 'audit-webview-startup.ps1')
+    $auditBackup = Join-Path $env:RUNNER_TEMP ("trobsidian-audit-policy-$PID.csv")
+    $auditStart = Start-StartupAudit $auditBackup
+    $auditControls = Send-LoopbackControls
+  }
   $app = Start-Process -FilePath $exe -ArgumentList @("`"$vault`"", "`"$php`"", "`"$note`"") -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
   try {
     $h = [IntPtr]::Zero
@@ -420,6 +428,15 @@ public static class Stage0Ui {
     Require-State 'visible' 1
     Require-State 'served embedded HTML' 1
     Require-PaintedSurface '02-visible-with-native-tabs.png'
+    if ($auditEnabled) {
+      # Allow the real, painted runtime a bounded startup observation window.
+      Start-Sleep -Seconds 8
+      $auditEnd = (Get-WinEvent -LogName Security -MaxEvents 1).RecordId
+      $audit = Measure-StartupAudit $auditStart $auditEnd $app.Id $auditControls
+      $audit | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $out 'startup-network.json')
+      Restore-StartupAudit $auditBackup
+      $auditBackup = $null
+    }
     if ($dpi -ne 96) {
       $firstInstance = Count-State 'created'
       $hidden = Count-State 'hidden'
@@ -561,5 +578,15 @@ public static class Stage0Ui {
         (Count-State 'keyboard exit backward') -ne 1) {
       throw "Expected one controller keyboard exit each way and native TrorPad focus: forward=$forwardExit backward=$backwardExit"
     }
+    if ($auditEnabled) {
+      if (!$audit.HostObserved -or !$audit.RuntimeProcesses -or !$audit.TcpControl -or !$audit.UdpControl) {
+        throw 'Startup trace was not calibrated; see startup-network.json'
+      }
+      if ($audit.RuntimeOutsideLoopback) { throw 'Observed outbound WebView Runtime event; see startup-network.json' }
+      Write-Output 'Calibrated startup trace: no outbound non-loopback event seen for the observed WebView Runtime process tree.'
+    }
   } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }
-} finally { Stop-Transcript }
+} finally {
+  try { if ($auditBackup) { Restore-StartupAudit $auditBackup } }
+  finally { Stop-Transcript }
+}

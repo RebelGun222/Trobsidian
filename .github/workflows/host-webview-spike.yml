@@ -78,6 +78,7 @@ jobs:
       - name: Verify WebView clipping at measured Windows DPI
         env:
           TROB_EXPECT_DPI: ${{ matrix.dpi }}
+          TROB_AUDIT_WFP: ${{ matrix.scale == 100 }}
         shell: pwsh
         run: |
           $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
