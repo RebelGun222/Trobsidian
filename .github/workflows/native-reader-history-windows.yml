@@ -1,7 +1,7 @@
 name: Trobsidian native reader history on Windows
 on:
   push:
-    branches: [experiment/native-note-history]
+    branches: [experiment/native-note-history, verify/windows-dev8]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,11 +18,18 @@ jobs:
       - run: bash build.sh
       - run: node --test tests/workspace/isolated.test.mjs tests/reference/fixture.test.mjs
       - name: Package the exact tested plugin
-        run: zip 'Trobsidian for windows 0.9.0-dev.7.zip' plugin.json plugin.wasm vendor/md4c/LICENSE.md
+        id: package
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./plugin.json').version")"
+          [[ "$version" =~ ^0\.9\.0-dev\.[0-9]+$ ]]
+          candidate="Trobsidian for windows $version.zip"
+          zip "$candidate" plugin.json plugin.wasm vendor/md4c/LICENSE.md
+          printf 'path=%s\n' "$candidate" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: project-tree-plugin-candidate
-          path: 'Trobsidian for windows 0.9.0-dev.7.zip'
+          path: '${{ steps.package.outputs.path }}'
           if-no-files-found: error
   windows-host:
     needs: plugin
@@ -126,3 +133,22 @@ jobs:
             .vault-evidence/
           include-hidden-files: true
           if-no-files-found: warn
+
+      - name: Verify that the packager refuses incomplete or mismatched evidence
+        if: github.ref == 'refs/heads/verify/windows-dev8'
+        run: python .github/smoke/test-package-windows-preview.py
+      - name: Package the exact tested Windows preview
+        if: github.ref == 'refs/heads/verify/windows-dev8'
+        shell: pwsh
+        run: |
+          if ((Get-Content plugin.json -Raw | ConvertFrom-Json).version -cne '0.9.0-dev.8') {
+            throw 'Unexpected next-preview version'
+          }
+          pwsh -NoProfile -File ./.github/smoke/package-windows-preview.ps1 -NativeVault -ReaderHistory
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/verify/windows-dev8'
+        with:
+          name: trobsidian-for-windows-preview
+          path: dist/Trobsidian for windows 0.9.0-dev.8.zip
+          if-no-files-found: error
