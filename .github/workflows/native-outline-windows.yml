@@ -69,7 +69,7 @@ jobs:
           done
           cp experiments/outline/native-scroll/src/layout_jump.rs host/src/app/plugins/workspace_layout_jump.rs
           git -C host diff --check -- Cargo.toml Cargo.lock
-      - name: Test project notes on the actual Windows filesystem
+      - name: Run the complete native TrorPad suite and vault crate on Windows
         working-directory: host
         shell: pwsh
         env:
@@ -79,17 +79,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo +1.100.1 test --locked --manifest-path crates/trobsidian-vault/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo +1.100.1 test --locked preview_trobsidian_advertises_separate_vault_without_a_project
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo +1.100.1 test --locked plugins::note_tree::tests:: -- --nocapture
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo +1.100.1 test --locked workspace_width::tests:: -- --nocapture
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo +1.100.1 test --locked note_tree_row_tests:: -- --nocapture
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo +1.100.1 test --locked workspace_outline::tests:: -- --nocapture
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo +1.100.1 test --locked reader_outline_widget_tests:: -- --nocapture
+          cargo +1.100.1 test --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build the tested Windows host
         id: build_host
@@ -118,10 +108,10 @@ jobs:
           $appdata = [Environment]::GetFolderPath('ApplicationData')
           $disposable = Join-Path $appdata 'trobsidian-for-windows-preview\data'
           if (Test-Path -LiteralPath $disposable) { Remove-Item -LiteralPath $disposable -Recurse -Force }
-          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault
+          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -ActionAudit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $check = Get-Content .vault-evidence/desktop-checks.json -Raw | ConvertFrom-Json
-          foreach ($flag in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator','NativeFolderPicker','CancelKeepsNote','SwitchesIndependentFolder','SeparateBytesUnchanged')) {
+          foreach ($flag in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator','NativeFolderPicker','CancelKeepsNote','SwitchesIndependentFolder','SeparateBytesUnchanged','RefreshAfterExternalChanges','NarrowManualReading')) {
             if ($check.$flag -ne $true) { throw "Missing native vault check: $flag" }
           }
       - uses: actions/upload-artifact@v4

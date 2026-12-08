@@ -1,4 +1,4 @@
-param([switch]$NativeVault,[switch]$NoProject,[switch]$ReaderHistory,[switch]$InstallZip,[switch]$Outline)
+param([switch]$NativeVault,[switch]$NoProject,[switch]$ReaderHistory,[switch]$InstallZip,[switch]$Outline,[switch]$ActionAudit)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
   throw 'Desktop smoke runs on a disposable GitHub-hosted runner'
@@ -7,6 +7,7 @@ $root = (Get-Location).Path
 if ($ReaderHistory -and (!$NativeVault -or !$NoProject)) { throw 'ReaderHistory requires NativeVault and NoProject' }
 if ($InstallZip -and (!$NativeVault -or !$NoProject)) { throw 'InstallZip requires NativeVault and NoProject' }
 if ($Outline -and !$ReaderHistory) { throw 'Outline requires ReaderHistory' }
+if ($ActionAudit -and (!$NativeVault -or $NoProject)) { throw 'ActionAudit requires the open-project native vault lane' }
 $evidenceName = if ($ReaderHistory) { '.reader-history-evidence' } elseif ($NoProject) { '.vault-no-project-evidence' } elseif ($NativeVault) { '.vault-evidence' } else { '.tree-evidence' }
 $out = Join-Path $root $evidenceName
 $bin = Join-Path $env:RUNNER_TEMP ("trobsidian-" + $evidenceName.TrimStart('.'))
@@ -609,6 +610,10 @@ public static class Stage0Ui {
       $report.SwitchesIndependentFolder = $false
       $report.SeparateBytesUnchanged = $false
     }
+    if ($ActionAudit) {
+      $report.RefreshAfterExternalChanges = $false
+      $report.NarrowManualReading = $false
+    }
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
       if ($InstallZip) { $noProjectReport.InstallFromZip = $false }
@@ -707,6 +712,32 @@ public static class Stage0Ui {
       $report.WideSidebar = $true
       if ((Get-FileHash (Join-Path $out '04-note-a.png')).Hash -eq
           (Get-FileHash (Join-Path $out '05-note-b.png')).Hash) { throw 'Two distinct notes did not produce different frames' }
+      if ($ActionAudit) {
+        # Modify only the synthetic vault, then restore its original byte snapshot.
+        $activeHeading = Read-Probe 'heading' 'Заметка Б'
+        $activeSignature = Reader-Hash $activeHeading
+        $added = Join-Path $separateB 'Действие проверки.md'
+        $renamed = Join-Path $separateB 'Переименованная проверка.md'
+        try {
+          '# Новая внешняя заметка' | Set-Content -LiteralPath $added -Encoding utf8
+          $beforeRefresh = Log-Size
+          Click-Probe 'button' 'refresh_tree'
+          $null = Read-Probe 'leaf' 'n:Действие проверки.md' -afterChars $beforeRefresh
+          if ((Reader-Hash $activeHeading) -cne $activeSignature) { throw 'Refreshing an added note changed the open reader' }
+          Move-Item -LiteralPath $added -Destination $renamed
+          $beforeRename = Log-Size
+          Click-Probe 'button' 'refresh_tree'
+          $null = Read-Probe 'leaf' 'n:Переименованная проверка.md' -afterChars $beforeRename
+          if ((Reader-Hash $activeHeading) -cne $activeSignature) { throw 'Refreshing a renamed note changed the open reader' }
+          Capture 'action-A11-refreshed-and-note-preserved.png'
+        } finally {
+          foreach ($fixture in @($added,$renamed)) {
+            if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture }
+          }
+        }
+        Click-Probe 'button' 'refresh_tree'
+        $report.RefreshAfterExternalChanges = $true
+      }
       Click-Probe 'leaf' 'n:Строки CRLF.MD'
       $null = Read-Probe 'heading' 'UTF-8 BOM'
       $report.BomCrLf = $true
@@ -720,13 +751,23 @@ public static class Stage0Ui {
       $resizing = Log-Size
       Resize-Editor 540
       $null = Read-Probe 'layout' 'narrow_reader' -afterChars $resizing
-      $null = Read-Probe 'heading' 'UTF-8 BOM' -afterChars $resizing
+      $narrowHeading = Read-Probe 'heading' 'UTF-8 BOM' -afterChars $resizing
+      if ($ActionAudit) { $narrowSignature = Reader-Hash $narrowHeading }
       Capture '09-narrow-reading.png'
       $beforeFiles = Log-Size
       Click-Probe 'nav' 'files'
       $null = Read-Probe 'layout' 'narrow_files' -afterChars $beforeFiles
       $leaf = Read-Probe 'leaf' 'n:Папка А/Заметка.md' -afterChars $beforeFiles
       Capture '10-narrow-files-expanded.png'
+      if ($ActionAudit) {
+        if ((Reader-Hash $narrowHeading) -ceq $narrowSignature) { throw 'The files view still displays the old reader' }
+        Click-Probe 'nav' 'reader'
+        if ((Reader-Hash $narrowHeading) -cne $narrowSignature) { throw 'The manual reading action failed to restore the previous note' }
+        Capture 'action-A16-manual-reading.png'
+        Click-Probe 'nav' 'files'
+        if ((Reader-Hash $narrowHeading) -ceq $narrowSignature) { throw 'The manual files action did not leave the reader' }
+        $report.NarrowManualReading = $true
+      }
       $beforeOpen = Log-Size
       Click $leaf.X $leaf.Y
       $null = Read-Probe 'layout' 'narrow_reader' -afterChars $beforeOpen
