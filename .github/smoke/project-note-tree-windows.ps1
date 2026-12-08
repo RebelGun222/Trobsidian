@@ -703,6 +703,8 @@ public static class Stage0Ui {
     if ($ActionAudit) {
       $report.RefreshAfterExternalChanges = $false
       $report.NarrowManualReading = $false
+      $report.ProjectReentryKeepsReaderAndDraft = $false
+      $report.ProjectCloseReopenKeepsDraft = $false
     }
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
@@ -816,11 +818,19 @@ public static class Stage0Ui {
       $report.PhpDirtyBefore = $true
       [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}')
       Capture '01-dirty-native-php.png'
+      if ($ActionAudit) {
+        Neutral-WorkspacePointer
+        $nativeProjectTabs = Client-RegionHash 260 43 370 20
+      }
       Click 359 18
       Capture '02-plugins-menu.png'
       Click 379 51
       $null = Read-Probe 'heading' 'Trobsidian'
       if ($NativeVault) {
+        if ($ActionAudit) {
+          Neutral-WorkspacePointer
+          $projectUnbound = Client-RegionHash 267 68 420 115
+        }
         Vault-Dialog $separateB
         $report.NativeFolderPicker = $true
       } else {
@@ -920,12 +930,55 @@ public static class Stage0Ui {
         Vault-Dialog $separateC
         # The old leaf may occupy the same position; reread its latest visible probe.
         Click-Probe 'leaf' 'n:Версия.md'
-        $null = Read-Probe 'heading' 'Отдельная база В' -afterChars $beforeSwitch
+        $secondVaultHeading = Read-Probe 'heading' 'Отдельная база В' -afterChars $beforeSwitch
         Capture '13-switch-vault-same-name.png'
         $report.SwitchesIndependentFolder = $true
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore -or
             (Get-FileHash (Join-Path $vault 'Версия.md')).Hash -cne $projectProbeHash) { throw 'Changed project or separate vault bytes' }
         $report.SeparateBytesUnchanged = $true
+      }
+      if ($ActionAudit) {
+        Neutral-WorkspacePointer
+        $previousNote = Reader-Hash $secondVaultHeading
+        $activeProjectTabs = Client-RegionHash 260 43 370 20
+        Click 318 54
+        Require-DirtyPhpTitle 'project-menu-refocus'
+        Click 360 133
+        Require-FocusedText $phpDraft 'project-menu-refocus' -Exact
+        Click 359 18
+        Click 379 51
+        Neutral-WorkspacePointer
+        Capture 'action-A05-project-menu-refocus.png'
+        if ((Reader-Hash $secondVaultHeading) -cne $previousNote -or
+            (Client-RegionHash 260 43 370 20) -cne $activeProjectTabs) {
+          throw 'Menu reentry from the dirty PHP tab changed the visible reader or project tab strip'
+        }
+        $report.ProjectReentryKeepsReaderAndDraft = $true
+
+        # X on the only Trobsidian tab in the 96 DPI wide project fixture.
+        # The neighbouring PHP tab is never closed or saved.
+        Click 558 54
+        Click 318 54
+        Require-DirtyPhpTitle 'plugin-closed-project'
+        Neutral-WorkspacePointer
+        Capture 'action-A06-project-plugin-closed.png'
+        if ((Client-RegionHash 260 43 370 20) -cne $nativeProjectTabs) {
+          throw 'Closing Trobsidian did not restore the original PHP and Markdown tab strip'
+        }
+        Click 360 133
+        Require-FocusedText $phpDraft 'plugin-closed-project' -Exact
+        Click 359 18
+        Click 379 51
+        Neutral-WorkspacePointer
+        Capture 'action-A06-project-plugin-reopened.png'
+        if ((Client-RegionHash 267 68 420 115) -cne $projectUnbound) {
+          throw 'Reopened Trobsidian did not return to the unbound state in the open project'
+        }
+        Click 318 54
+        Require-DirtyPhpTitle 'plugin-reopened-project'
+        Click 360 133
+        Require-FocusedText $phpDraft 'plugin-reopened-project' -Exact
+        $report.ProjectCloseReopenKeepsDraft = $true
       }
       Click 318 54
       Require-DirtyPhpTitle 'after-tree'
