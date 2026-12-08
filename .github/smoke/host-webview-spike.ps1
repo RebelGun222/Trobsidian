@@ -406,6 +406,22 @@ public static class Stage0Ui {
       Write-Host ("Keyboard boundary {0}: host={1}; {2}" -f $stage,$native,[Stage0Ui]::DescribeFocus($h))
       return $native
     }
+    function Invoke-UiAccessibilityProbe($expected) {
+      $helper = Join-Path $PSScriptRoot 'probe-webview-accessibility.ps1'
+      $evidence = Join-Path $out "uia-$expected.json"
+      $argv = "-NoProfile -MTA -NonInteractive -File `"$helper`" -EditorHandle $($h.ToInt64()) -Expected $expected -Evidence `"$evidence`""
+      $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $argv -NoNewWindow -PassThru `
+        -RedirectStandardOutput (Join-Path $out "uia-$expected-out.txt") `
+        -RedirectStandardError (Join-Path $out "uia-$expected-error.txt")
+      try {
+        if (!$proc.WaitForExit(15000)) { throw "UI Automation timed out for $expected" }
+        if ($proc.ExitCode -ne 0) { throw "UI Automation failed for $expected (see uia-$expected evidence)" }
+        Write-Output "UI Automation confirmed focused $expected."
+      } finally {
+        if (!$proc.HasExited) { $proc.Kill() }
+        $proc.Dispose()
+      }
+    }
     function Require-DirtyPhpTitle($stage) {
       $expected = '● Index.php — TrorPad'
       for ($i=0; $i -lt 12; $i++) {
@@ -597,8 +613,15 @@ public static class Stage0Ui {
     Require-FocusedText 'Проверка панели' 'embedded-first' -Exact
     Write-Output ("Keyboard focus in test field: " + [Stage0Ui]::DescribeFocus($h))
     Require-WebFocus 'start' 'input'
+    $uiaProblems = @()
+    try { Invoke-UiAccessibilityProbe 'field' }
+    catch { $uiaProblems += $_.Exception.Message; Capture 'uia-field-failed.png' }
+
     [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
     Require-WebFocus 'tab-input-to-button' 'button'
+    try { Invoke-UiAccessibilityProbe 'button' }
+    catch { $uiaProblems += $_.Exception.Message; Capture 'uia-button-failed.png' }
+
     [System.Windows.Forms.SendKeys]::SendWait('+{TAB}')
     Require-WebFocus 'shift-tab-button-to-input' 'input'
     [System.Windows.Forms.SendKeys]::SendWait('+{TAB}')
@@ -710,6 +733,7 @@ public static class Stage0Ui {
         Write-Output 'Calibrated startup trace: no outbound non-loopback event seen for the observed WebView Runtime process tree.'
       }
     }
+    if ($uiaProblems.Count) { throw ('Accessibility probe: ' + ($uiaProblems -join '; ')) }
   } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }
 } finally {
   try { if ($auditBackup) { Restore-StartupAudit $auditBackup } }
