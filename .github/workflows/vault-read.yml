@@ -1,0 +1,27 @@
+name: Trobsidian scoped vault read experiment
+on:
+  push:
+    branches: [experiment/vault-read]
+    paths:
+      - experiments/vault-read/**
+      - .github/workflows/vault-read.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: experiments/vault-read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - run: cargo +1.100.1 test --locked

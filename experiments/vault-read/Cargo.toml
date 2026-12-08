@@ -1,0 +1,12 @@
+[package]
+name = "trobsidian-vault-read"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cap-std = "=4.0.3"
+cap-fs-ext = "=4.0.3"
+
+[dev-dependencies]
+tempfile = "=3.27.0"
