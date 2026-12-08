@@ -3,7 +3,7 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
   throw 'Only the disposable Windows build may package this preview'
 }
 $checks = Get-Content .tree-evidence/desktop-checks.json -Raw | ConvertFrom-Json
-foreach ($gate in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged')) {
+foreach ($gate in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator')) {
   if ($checks.$gate -ne $true) { throw "Preview gate did not pass: $gate" }
 }
 $version = (Get-Content plugin.json -Raw | ConvertFrom-Json).version

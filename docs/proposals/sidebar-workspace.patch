@@ -1,0 +1,246 @@
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index be2e72f..11decb8 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -2,6 +2,9 @@ use serde_json::{Map, Value, json};
+ 
+ use super::super::*;
+ 
++#[path = "workspace_width.rs"]
++mod workspace_width;
++
+ pub(in crate::app) enum Ask {
+     Text(String),
+     Pick(Vec<String>, String, usize),
+@@ -42,11 +45,12 @@ fn trace_tree_probe(ui: &Ui, kind: &str, key: &str, rect: egui::Rect) {
+     let scale = ui.ctx().pixels_per_point();
+     let at = clipped.center();
+     let (x, y) = ((at.x * scale).round() as i32, (at.y * scale).round() as i32);
+-    let id = ui.scope_id().with(("tree-smoke-probe", kind, key));
++    let probe_key = if kind == "layout" { "" } else { key };
++    let id = ui.scope_id().with(("tree-smoke-probe", kind, probe_key));
+     let changed = ui.data_mut(|d| {
+-        let changed = d.get_temp::<(i32, i32)>(id) != Some((x, y));
++        let changed = d.get_temp::<(i32, i32, String)>(id).is_none_or(|(a, b, last)| (a, b) != (x, y) || last != key);
+         if changed {
+-            d.insert_temp(id, (x, y));
++            d.insert_temp(id, (x, y, key.to_owned()));
+         }
+         changed
+     });
+@@ -329,6 +333,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                 selected: &str,
+                 picked: &mut Option<(String, bool)>,
+                 trace: bool,
++                inline: bool,
+             ) {
+                 let Some(list) = items.as_array_mut() else {
+                     return;
+@@ -348,7 +353,7 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                                 .default_open(open)
+                                 .show(ui, |ui| {
+                                     if let Some(children) = item.get_mut("children") {
+-                                        branch(ui, pal, salt, children, selected, picked, trace);
++                                        branch(ui, pal, salt, children, selected, picked, trace, inline);
+                                     }
+                                 });
+                         if trace {
+@@ -360,10 +365,12 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                             *picked = Some((item_id.clone(), true));
+                         }
+                     } else {
+-                        let response = ui.add(egui::Button::selectable(
+-                            selected == item_id,
+-                            label.as_str(),
+-                        ));
++                        let button = egui::Button::selectable(selected == item_id, label.as_str());
++                        let response = if inline {
++                            ui.add(button.truncate()).on_hover_text(&label)
++                        } else {
++                            ui.add(button)
++                        };
+                         if trace {
+                             trace_tree_probe(ui, "leaf", &item_id, response.rect);
+                         }
+@@ -378,16 +385,22 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+             }
+             let selected = text_of(node, "selected");
+             let mut picked = None;
++            let inline = node.get("inline").and_then(Value::as_bool) == Some(true);
+             let height = node.get("height").and_then(Value::as_f64).unwrap_or(320.0) as f32;
+-            egui::ScrollArea::vertical()
+-                .id_salt(("tror_plugin_tree_scroll", salt, &id))
+-                .max_height(height)
+-                .auto_shrink([false, true])
+-                .show(ui, |ui| {
+-                    if let Some(items) = node.get_mut("items") {
+-                        branch(ui, pal, salt, items, &selected, &mut picked, id == "note_tree");
+-                    }
+-                });
++            let mut body = |ui: &mut Ui| {
++                if let Some(items) = node.get_mut("items") {
++                    branch(ui, pal, salt, items, &selected, &mut picked, id == "note_tree", inline);
++                }
++            };
++            if inline {
++                body(ui);
++            } else {
++                egui::ScrollArea::vertical()
++                    .id_salt(("tror_plugin_tree_scroll", salt, &id))
++                    .max_height(height)
++                    .auto_shrink([false, true])
++                    .show(ui, body);
++            }
+             if let Some((item, open)) = picked {
+                 node["selected"] = json!(item);
+                 out.push((id, json!({"id": item, "open": open})));
+@@ -414,6 +427,78 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+     }
+ }
+ 
++fn workspace_split(
++    ui: &mut Ui,
++    pal: &Palette,
++    key: u64,
++    node: &mut Value,
++    out: &mut Vec<(String, Value)>,
++) {
++    let Some([files, reader]) = node.get_mut("children")
++        .and_then(Value::as_array_mut).map(Vec::as_mut_slice) else { return };
++    let outer = ui.available_rect_before_wrap();
++    if outer.width() < 24.0 || outer.height() < 24.0 {
++        return;
++    }
++    let body = outer.shrink(8.0);
++    let state = ui.scope_id().with(("plugin-workspace-reader-selected", key));
++    let mut reading = ui.data_mut(|d| d.get_temp::<bool>(state)).unwrap_or_default();
++    let pane = |ui: &mut Ui, rect: egui::Rect, name: &str, content: &mut Value,
++                events: &mut Vec<(String, Value)>| {
++        if rect.width() < 4.0 || rect.height() < 4.0 {
++            return;
++        }
++        let mut child = ui.new_child(egui::UiBuilder::new()
++            .id_salt(("plugin-workspace", key, name))
++            .max_rect(rect)
++            .layout(egui::Layout::top_down(egui::Align::Min)));
++        child.set_clip_rect(rect.intersect(ui.clip_rect()));
++        ScrollArea::vertical()
++            .id_salt(("plugin-workspace-scroll", key, name))
++            .max_height(rect.height())
++            .auto_shrink([false, false])
++            .show(&mut child, |ui| render(ui, pal, key, content, events));
++    };
++    let start = out.len();
++    if let Some(width) = workspace_width::split_width(body.width()) {
++        let x = body.left() + width;
++        let gap = workspace_width::GAP;
++        let file_rect = egui::Rect::from_min_max(body.min, egui::pos2(x, body.bottom()));
++        let read_rect = egui::Rect::from_min_max(egui::pos2(x + gap, body.top()), body.max);
++        ui.painter().vline(x + gap * 0.5, body.y_range(), Stroke::new(1.0, pal.border));
++        trace_tree_probe(ui, "layout", "wide", body);
++        pane(ui, file_rect, "files", files, out);
++        pane(ui, read_rect, "reader", reader, out);
++    } else {
++        let mut nav = ui.new_child(egui::UiBuilder::new().id_salt(("plugin-workspace-nav", key))
++            .max_rect(body).layout(egui::Layout::top_down(egui::Align::Min)));
++        nav.set_clip_rect(body.intersect(ui.clip_rect()));
++        nav.horizontal_wrapped(|ui| {
++            let file_button = ui.selectable_label(!reading, "Файлы");
++            let note_button = ui.selectable_label(reading, "Заметка");
++            trace_tree_probe(ui, "nav", "files", file_button.rect);
++            trace_tree_probe(ui, "nav", "reader", note_button.rect);
++            if file_button.clicked() { reading = false; }
++            if note_button.clicked() { reading = true; }
++        });
++        let content = egui::Rect::from_min_max(egui::pos2(body.left(), nav.cursor().top() + 4.0), body.max);
++        trace_tree_probe(ui, "layout", if reading { "narrow_reader" } else { "narrow_files" }, body);
++        if reading {
++            pane(ui, content, "reader", reader, out);
++        } else {
++            pane(ui, content, "files", files, out);
++        }
++    }
++    if out[start..].iter().any(|(id, event)| id == "note_tree"
++        && event["id"].as_str().is_some_and(|id| id.starts_with("n:")))
++    {
++        reading = true;
++        ui.ctx().request_repaint();
++    }
++    ui.data_mut(|d| d.insert_temp(state, reading));
++    ui.allocate_rect(outer, egui::Sense::hover());
++}
++
+ impl TrorApp {
+     pub(in crate::app) fn sync_plugin_panels(&mut self) {
+         let mut panels = std::collections::HashMap::new();
+@@ -502,6 +587,8 @@ impl TrorApp {
+             super::forge::repos(ui, pal, key, &panel.tree, &mut out);
+         } else if panel.tree["type"] == "remote" {
+             super::forge::remote(ui, pal, key, &panel.tree, &mut out);
++        } else if panel.tree["type"] == "workspace_split" {
++            workspace_split(ui, pal, key, &mut panel.tree, &mut out);
+         } else {
+             ScrollArea::vertical()
+             .id_salt(("tror_plugin_pane", key))
+diff --git a/src/app/plugins/workspace_width.rs b/src/app/plugins/workspace_width.rs
+new file mode 100644
+index 0000000..1ec7252
+--- /dev/null
++++ b/src/app/plugins/workspace_width.rs
+@@ -0,0 +1,41 @@
++/// Logical points, independent of OS scale. The divider sits in the gap.
++pub(super) const GAP: f32 = 12.0;
++const FILES_MIN: f32 = 184.0;
++const FILES_MAX: f32 = 264.0;
++const READER_MIN: f32 = 352.0;
++
++pub(super) fn split_width(available: f32) -> Option<f32> {
++    if !available.is_finite() || available < FILES_MIN + GAP + READER_MIN {
++        return None;
++    }
++    Some((available * 0.30).clamp(FILES_MIN, FILES_MAX)
++        .min(available - GAP - READER_MIN))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn narrow_mode_has_no_side_by_side_layout() {
++        for width in [f32::NAN, f32::INFINITY, -1.0, 0.0, 547.9] {
++            assert_eq!(split_width(width), None);
++        }
++    }
++
++    #[test]
++    fn the_breakpoint_reserves_enough_space_for_reader_and_tree() {
++        let width = FILES_MIN + GAP + READER_MIN;
++        assert_eq!(split_width(width), Some(FILES_MIN));
++    }
++
++    #[test]
++    fn wide_tree_is_bounded_and_leaves_reader_space() {
++        for width in [560.0, 683.0, 920.0, 2560.0] {
++            let files = split_width(width).unwrap();
++            assert!((FILES_MIN..=FILES_MAX).contains(&files));
++            assert!(width - files - GAP >= READER_MIN);
++        }
++        assert_eq!(split_width(2560.0), Some(FILES_MAX));
++    }
++}
+diff --git a/src/plugins/wasm.rs b/src/plugins/wasm.rs
+index 1b7d431..df38ec0 100644
+--- a/src/plugins/wasm.rs
++++ b/src/plugins/wasm.rs
+@@ -941,7 +941,9 @@ fn request(host: &mut Host, method: &str, params: &Value) -> Result<Value, Strin
+                 .as_ref()
+                 .and_then(|s| s.root.as_deref())
+                 .ok_or(tr!("нет открытой папки проекта"))?;
+-            super::note_tree::list(root)
++            let mut listing = super::note_tree::list(root)?;
++            listing["workspace_split"] = Value::Bool(true);
++            Ok(listing)
+         }
+         "read_file" | "write_file" => {
+             allowed(host, "fs")?;

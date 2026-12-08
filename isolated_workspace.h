@@ -1,6 +1,6 @@
 /* One synchronous worker per plugin. No background I/O in this stage. */
 typedef struct {
-    int active, partial;
+    int active, partial, workspace_split;
     char tree[N];
     char root[4096], requested[4096], note[4096], problem[256];
     char source[N], candidate[N];
@@ -56,7 +56,11 @@ static int current_project(char *out) {
 
 static void draw_workspace(void) {
     B ui = buf(panel,sizeof panel);
-    startpanel(&ui);
+    const int split = workspace.workspace_split && *workspace.tree && *workspace.root;
+    if (split) {
+        add(&ui,"{\"type\":\"workspace_split\",\"children\":[");
+        startcol(&ui,"column");
+    } else startpanel(&ui);
     textnode(&ui,"heading","Trobsidian");
     muted(&ui,"Только чтение · файлы не изменяются.");
     if (!*workspace.root) {
@@ -77,7 +81,10 @@ static void draw_workspace(void) {
             if (eq(workspace.tree,"[]")) muted(&ui,"В этой папке пока нет заметок.");
             else {
                 child(&ui);
-                add(&ui,"{\"type\":\"tree\",\"id\":\"note_tree\",\"height\":260,\"items\":");
+                add(&ui,"{\"type\":\"tree\",\"id\":\"note_tree\"");
+                if (split) add(&ui,",\"inline\":true");
+                else add(&ui,",\"height\":260");
+                add(&ui,",\"items\":");
                 add(&ui,workspace.tree);
                 if (*workspace.note) {
                     char id[4100];
@@ -97,9 +104,15 @@ static void draw_workspace(void) {
             button(&ui,"open_note","Открыть заметку",1);
         }
     }
+    if (split) {
+        endcol(&ui);
+        startcol(&ui,"column");
+        if (!*workspace.note && !*workspace.problem)
+            muted(&ui,"Выберите заметку в дереве файлов.");
+    }
     if (*workspace.problem) textnode(&ui,"text",workspace.problem);
     if (*workspace.note) {
-        rule(&ui);
+        if (!split) rule(&ui);
         muted(&ui,workspace.note);
         gap(&ui,8);
         const char *content = workspace.source;
@@ -108,6 +121,7 @@ static void draw_workspace(void) {
         if (!*content) muted(&ui,"Пустая заметка.");
         else render_reading(&ui,content);
     }
+    if (split) endcol(&ui);
     publish(&ui,"notes");
 }
 
@@ -128,6 +142,8 @@ static void refresh_tree(void) {
     cut(workspace.tree,sizeof workspace.tree,items,end);
     const char *partial = field(response,"partial");
     workspace.partial = partial && starts(partial,"true");
+    const char *split = field(response,"workspace_split");
+    workspace.workspace_split = split && starts(split,"true");
 }
 
 static void bind_project(void) {
@@ -139,7 +155,7 @@ static void bind_project(void) {
     if (!eq(workspace.root,project)) {
         cp(workspace.root,sizeof workspace.root,project);
         workspace.requested[0] = workspace.note[0] = workspace.source[0] = workspace.tree[0] = 0;
-        workspace.partial = 0;
+        workspace.partial = workspace.workspace_split = 0;
     }
     refresh_tree();
     workspace.problem[0] = 0;

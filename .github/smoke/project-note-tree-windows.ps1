@@ -210,6 +210,15 @@ public static class Stage0Ui {
       Capture "probe-missing-$kind-$($digest.Substring(0,8)).png"
       throw "Expected visible $kind widget for synthetic fixture key '$key'"
     }
+    function Log-Size {
+      return ([string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)).Length
+    }
+    function Resize-Editor([int]$width) {
+      if (![Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,$width,700,4)) {
+        throw "Could not resize the editor window to $width"
+      }
+      Start-Sleep -Milliseconds 750
+    }
     function Click-Probe([string]$kind,[string]$key) {
       $p = Read-Probe $kind $key
       Click $p.X $p.Y
@@ -225,7 +234,7 @@ public static class Stage0Ui {
       Write-Output "One click rendered '$heading' from '$folder' inside Trobsidian."
     }
 
-    $report = [ordered]@{ PhpDirtyBefore=$false; Bound=$false; NoteA=$false; NoteB=$false; BomCrLf=$false; InvalidEncoding=$false; PhpExactAfter=$false; DiskUnchanged=$false; StockProfileUnchanged=$false }
+    $report = [ordered]@{ PhpDirtyBefore=$false; Bound=$false; NoteA=$false; NoteB=$false; BomCrLf=$false; InvalidEncoding=$false; PhpExactAfter=$false; DiskUnchanged=$false; StockProfileUnchanged=$false; WideSidebar=$false; NarrowNavigator=$false }
     try {
       Click 318 54
       Click 360 133
@@ -250,6 +259,13 @@ public static class Stage0Ui {
       $report.NoteA = $true
       Open-Note 'Папка Б' 'Заметка Б' '05-note-b.png'
       $report.NoteB = $true
+      $wide = Read-Probe 'layout' 'wide'
+      $wideFile = Read-Probe 'leaf' 'n:Папка Б/Заметка.md'
+      $wideReading = Read-Probe 'heading' 'Заметка Б'
+      if ($wideFile.X -ge $wide.X -or ($wideReading.X - $wideFile.X) -lt 100) {
+        throw 'Note heading is not in the reader to the right of its file row'
+      }
+      $report.WideSidebar = $true
       if ((Get-FileHash (Join-Path $out '04-note-a.png')).Hash -eq
           (Get-FileHash (Join-Path $out '05-note-b.png')).Hash) { throw 'Two distinct notes did not produce different frames' }
       Click-Probe 'leaf' 'n:Строки CRLF.MD'
@@ -262,6 +278,25 @@ public static class Stage0Ui {
       $null = Read-Probe 'heading' 'UTF-8 BOM' -afterChars $beforeBadFile
       $report.InvalidEncoding = $true
       Capture '08-invalid-encoding-with-note.png'
+      $resizing = Log-Size
+      Resize-Editor 540
+      $null = Read-Probe 'layout' 'narrow_reader' -afterChars $resizing
+      $null = Read-Probe 'heading' 'UTF-8 BOM' -afterChars $resizing
+      Capture '09-narrow-reading.png'
+      $beforeFiles = Log-Size
+      Click-Probe 'nav' 'files'
+      $null = Read-Probe 'layout' 'narrow_files' -afterChars $beforeFiles
+      $leaf = Read-Probe 'leaf' 'n:Папка А/Заметка.md' -afterChars $beforeFiles
+      Capture '10-narrow-files-expanded.png'
+      $beforeOpen = Log-Size
+      Click $leaf.X $leaf.Y
+      $null = Read-Probe 'layout' 'narrow_reader' -afterChars $beforeOpen
+      $null = Read-Probe 'heading' 'Заметка А' -afterChars $beforeOpen
+      Capture '11-narrow-one-click-note.png'
+      $restoring = Log-Size
+      Resize-Editor 960
+      $null = Read-Probe 'layout' 'wide' -afterChars $restoring
+      $report.NarrowNavigator = $true
       Click 318 54
       Require-DirtyPhpTitle 'after-tree'
       Click 360 133

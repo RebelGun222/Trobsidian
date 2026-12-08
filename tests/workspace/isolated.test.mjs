@@ -209,3 +209,23 @@ test('UTF-8 BOM and CRLF do not hide the first Markdown heading', async () => {
   assert.ok(heading(h.view,'UTF-8 BOM'));
   assert.ok(nodes(h.view).some(n => n.text?.includes('Строка с CRLF 😄')));
 });
+
+test('a sidebar-capable host places note controls and reading in separate parts of one tab', async () => {
+  const h = await harness({ listing: {
+    workspace_split: true, partial: false, items: [
+      { id:'d:Папка А', label:'Папка А', children:[
+        { id:'n:Папка А/Заметка.MD', label:'Заметка' },
+      ]},
+    ],
+  } });
+  h.event('panel_open', {panel:'notes'});
+  h.click('use_project');
+  assert.equal(h.view.type, 'workspace_split');
+  assert.equal(h.view.children.length, 2);
+  h.click('note_tree', {id:'n:Папка А/Заметка.MD'});
+  const [sidebar, reader] = h.view.children;
+  assert.equal(nodes(sidebar).find(n => n.id === 'note_tree').selected, 'n:Папка А/Заметка.MD');
+  assert.ok(!heading(sidebar, 'Заметка А'));
+  assert.ok(heading(reader, 'Заметка А'));
+  assert.ok(!nodes(reader).some(n => n.id === 'note_tree' || n.id === 'note_path'));
+});
