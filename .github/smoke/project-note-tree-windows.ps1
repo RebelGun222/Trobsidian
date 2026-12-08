@@ -1049,7 +1049,8 @@ public static class Stage0Ui {
           if (($siblingWithEmpty.Y - $siblingBeforeEmpty.Y) -lt 12) { throw 'The empty note did not add a visible row' }
           $beforeEmptyOpen = Log-Size
           Click-Physical $emptyLeaf.X $emptyLeaf.Y
-          $null = Read-Probe 'reader-empty-note' 'Пустая заметка.' -afterChars $beforeEmptyOpen
+          $emptyLabel = Read-Probe 'reader-empty-note' 'Пустая заметка.' -afterChars $beforeEmptyOpen
+          $emptyPixels = Reader-Hash $emptyLabel
           $emptyScroll = Read-ReaderScroll 'Папка А/Пустая.md' $beforeEmptyOpen
           if ($emptyScroll -ne 0) { throw 'Empty note opened away from its top' }
           Require-DirtyPhpTitle 'empty-note'
@@ -1085,16 +1086,20 @@ public static class Stage0Ui {
           [IO.File]::WriteAllBytes($emptyNote,[byte[]]@())
           $beforeHistoryRetry = Log-Size
           Click-Probe 'button' 'note_forward'
-          $null = Read-Probe 'reader-empty-note' 'Пустая заметка.' -afterChars $beforeHistoryRetry
+          # Equal text/geometry is logged only once. Require a fresh page
+          # signal AND compare the actual currently painted label region.
           if ((Read-ReaderScroll 'Папка А/Пустая.md' $beforeHistoryRetry) -ne 0) {
             throw 'Retrying the unavailable history entry did not restore its position'
+          }
+          if ((Reader-Hash $emptyLabel) -cne $emptyPixels) {
+            Capture 'action-A18-restored-label-mismatch.png'
+            throw 'Retrying the unavailable history entry did not paint the original empty-note label'
           }
           Capture 'action-A18-restored-history-target.png'
           $beforeBackFromRetry = Log-Size
           Click-Probe 'button' 'note_back'
           $null = Read-ReaderScroll 'Папка Б/Заметка.md' $beforeBackFromRetry
-          $afterRetryHeading = Read-Probe 'heading' 'Заметка Б' -afterChars $beforeBackFromRetry
-          if ((Reader-Hash $afterRetryHeading) -cne $activeSignature) {
+          if ((Reader-Hash $activeHeading) -cne $activeSignature) {
             throw 'Back after retry kept the wrong note or did not clear the error'
           }
           Require-DirtyPhpTitle 'history-entry-restored'
