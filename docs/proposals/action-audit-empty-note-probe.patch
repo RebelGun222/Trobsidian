@@ -1,0 +1,13 @@
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index cd088f8..2cd29cf 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -123,6 +123,8 @@ fn render_with_jump(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out
+             observe_reader_heading(ui, node, response.rect, jump);
+             if value.starts_with("Не удалось открыть «") {
+                 trace_tree_probe(ui, "read-error", &value, response.rect);
++            } else if value == "Пустая заметка." {
++                trace_tree_probe(ui, "reader-empty-note", &value, response.rect);
+             }
+         }
+         "code" => {

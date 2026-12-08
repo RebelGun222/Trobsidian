@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           declare -A normalized=()
-          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch docs/proposals/native-zip-install-gui-probe.patch docs/proposals/native-outline.patch docs/proposals/reader-outline-focus.patch docs/proposals/action-audit-refresh-probe.patch; do
+          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch docs/proposals/native-zip-install-gui-probe.patch docs/proposals/native-outline.patch docs/proposals/reader-outline-focus.patch docs/proposals/action-audit-refresh-probe.patch docs/proposals/action-audit-empty-note-probe.patch; do
             patch="$GITHUB_WORKSPACE/.project-note-tree.patch"
             git show "HEAD:$tracked_patch" > "$patch"
             states="$(git apply --numstat "$patch")"
@@ -127,7 +127,7 @@ jobs:
           pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -ActionAudit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $check = Get-Content .vault-evidence/desktop-checks.json -Raw | ConvertFrom-Json
-          foreach ($flag in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator','NativeFolderPicker','CancelKeepsNote','SwitchesIndependentFolder','SeparateBytesUnchanged','RefreshAfterExternalChanges','NarrowManualReading','ProjectReentryKeepsReaderAndDraft','ProjectCloseReopenKeepsDraft','FolderCollapseReopenKeepsReader','RepeatedNoteDoesNotDuplicateHistory')) {
+          foreach ($flag in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator','NativeFolderPicker','CancelKeepsNote','SwitchesIndependentFolder','SeparateBytesUnchanged','RefreshAfterExternalChanges','NarrowManualReading','ProjectReentryKeepsReaderAndDraft','ProjectCloseReopenKeepsDraft','FolderCollapseReopenKeepsReader','RepeatedNoteDoesNotDuplicateHistory','EmptyMarkdownOpensInReader','RefreshRemovesDeletedNote')) {
             if ($check.$flag -ne $true) { throw "Missing native vault check: $flag" }
           }
       - uses: actions/upload-artifact@v4

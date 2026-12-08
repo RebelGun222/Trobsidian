@@ -707,6 +707,8 @@ public static class Stage0Ui {
       $report.ProjectCloseReopenKeepsDraft = $false
       $report.FolderCollapseReopenKeepsReader = $false
       $report.RepeatedNoteDoesNotDuplicateHistory = $false
+      $report.EmptyMarkdownOpensInReader = $false
+      $report.RefreshRemovesDeletedNote = $false
     }
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
@@ -920,6 +922,42 @@ public static class Stage0Ui {
         }
         Click-Probe 'button' 'refresh_tree'
         $report.RefreshAfterExternalChanges = $true
+
+        # Add a genuinely zero-byte file in the existing open folder.
+        # Keep the original synthetic vault snapshot for the final hash check.
+        $emptyNote = Join-Path $separateB 'Папка А/Пустая.md'
+        $siblingBeforeEmpty = Read-Probe 'branch' 'd:Папка Б'
+        try {
+          [IO.File]::WriteAllBytes($emptyNote,[byte[]]@())
+          if ((Get-Item -LiteralPath $emptyNote).Length -ne 0) { throw 'Empty fixture contains bytes' }
+          $beforeEmptyRefresh = Log-Size
+          Click-Probe 'button' 'refresh_tree'
+          $emptyLeaf = Read-Probe 'leaf' 'n:Папка А/Пустая.md' -afterChars $beforeEmptyRefresh
+          $siblingWithEmpty = Read-Probe 'branch' 'd:Папка Б' -afterChars $beforeEmptyRefresh
+          if (($siblingWithEmpty.Y - $siblingBeforeEmpty.Y) -lt 12) { throw 'The empty note did not add a visible row' }
+          $beforeEmptyOpen = Log-Size
+          Click-Physical $emptyLeaf.X $emptyLeaf.Y
+          $null = Read-Probe 'reader-empty-note' 'Пустая заметка.' -afterChars $beforeEmptyOpen
+          $emptyScroll = Read-ReaderScroll 'Папка А/Пустая.md' $beforeEmptyOpen
+          if ($emptyScroll -ne 0) { throw 'Empty note opened away from its top' }
+          Require-DirtyPhpTitle 'empty-note'
+          Capture 'action-A15-zero-byte-markdown.png'
+          $report.EmptyMarkdownOpensInReader = $true
+          $backFromEmpty = Log-Size
+          Click-Probe 'button' 'note_back'
+          $null = Read-ReaderScroll 'Папка Б/Заметка.md' $backFromEmpty
+        } finally {
+          if (Test-Path -LiteralPath $emptyNote) { Remove-Item -LiteralPath $emptyNote }
+        }
+        $beforeDeleteRefresh = Log-Size
+        Click-Probe 'button' 'refresh_tree'
+        $siblingAfterDelete = Read-Probe 'branch' 'd:Папка Б' -afterChars $beforeDeleteRefresh
+        if ([Math]::Abs($siblingAfterDelete.Y - $siblingBeforeEmpty.Y) -gt 2 -or
+            (Reader-Hash $activeHeading) -cne $activeSignature) {
+          throw 'Refreshing after external deletion did not remove the row or changed the still-open note'
+        }
+        Capture 'action-A11-deleted-row-removed.png'
+        $report.RefreshRemovesDeletedNote = $true
       }
       Click-Probe 'leaf' 'n:Строки CRLF.MD'
       $null = Read-Probe 'heading' 'UTF-8 BOM'
