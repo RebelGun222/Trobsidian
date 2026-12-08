@@ -1,6 +1,7 @@
 /* One synchronous worker per plugin. No background I/O in this stage. */
 typedef struct {
-    int active;
+    int active, partial;
+    char tree[N];
     char root[4096], requested[4096], note[4096], problem[256];
     char source[N], candidate[N];
 } Workspace;
@@ -70,11 +71,31 @@ static void draw_workspace(void) {
         startcol(&ui,"row");
         button(&ui,"use_project","Сменить на папку проекта",0);
         endcol(&ui);
-        child(&ui);
-        add(&ui,"{\"type\":\"input\",\"id\":\"note_path\",\"hint\":\"Путь внутри папки: Папка/Заметка.md\",\"value\":");
-        quote(&ui,workspace.requested);
-        putc_(&ui,'}');
-        button(&ui,"open_note","Открыть заметку",1);
+        if (*workspace.tree) {
+            button(&ui,"refresh_tree","Обновить дерево",0);
+            if (workspace.partial) muted(&ui,"Дерево показано частично.");
+            if (eq(workspace.tree,"[]")) muted(&ui,"В этой папке пока нет заметок.");
+            else {
+                child(&ui);
+                add(&ui,"{\"type\":\"tree\",\"id\":\"note_tree\",\"height\":260,\"items\":");
+                add(&ui,workspace.tree);
+                if (*workspace.note) {
+                    char id[4100];
+                    B key = buf(id,sizeof id);
+                    add(&key,"n:");
+                    add(&key,workspace.note);
+                    add(&ui,",\"selected\":");
+                    quote(&ui,id);
+                }
+                putc_(&ui,'}');
+            }
+        } else {
+            child(&ui);
+            add(&ui,"{\"type\":\"input\",\"id\":\"note_path\",\"hint\":\"Путь внутри папки: Папка/Заметка.md\",\"value\":");
+            quote(&ui,workspace.requested);
+            putc_(&ui,'}');
+            button(&ui,"open_note","Открыть заметку",1);
+        }
     }
     if (*workspace.problem) textnode(&ui,"text",workspace.problem);
     if (*workspace.note) {
@@ -92,6 +113,20 @@ static void workspace_error(const char *message) {
     draw_workspace();
 }
 
+/* A stock API 8 host doesn't provide a directory listing. Keep a safe
+ * legacy fallback instead of asking for a shell or Git permission. */
+static void refresh_tree(void) {
+    const char *response = call0("list_notes");
+    const char *items = field(response,"items");
+    if (!items || *items != '[') return;
+    const char *end = endval(items);
+    size_t bytes = (size_t)(end-items);
+    if (!bytes || bytes >= sizeof workspace.tree || end[-1] != ']') return;
+    cut(workspace.tree,sizeof workspace.tree,items,end);
+    const char *partial = field(response,"partial");
+    workspace.partial = partial && starts(partial,"true");
+}
+
 static void bind_project(void) {
     char project[4096];
     if (!current_project(project)) {
@@ -100,8 +135,10 @@ static void bind_project(void) {
     }
     if (!eq(workspace.root,project)) {
         cp(workspace.root,sizeof workspace.root,project);
-        workspace.requested[0] = workspace.note[0] = workspace.source[0] = 0;
+        workspace.requested[0] = workspace.note[0] = workspace.source[0] = workspace.tree[0] = 0;
+        workspace.partial = 0;
     }
+    refresh_tree();
     workspace.problem[0] = 0;
     draw_workspace();
 }
@@ -116,6 +153,7 @@ static void open_note(void) {
         workspace_error("Введите имя файла или путь внутри папки заметок, например Папка/Заметка.md.");
         return;
     }
+    for (char *p = workspace.requested; *p; ++p) if (*p == '\\') *p = '/';
     if (!valid_note(workspace.requested)) {
         workspace_error("Нужен путь внутри папки заметок с расширением .md или .markdown.");
         return;
@@ -168,6 +206,18 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
         if (!decode(field(params,"value"),workspace.requested,sizeof workspace.requested))
             workspace.requested[0] = 0;
     } else if (eq(id,"use_project")) bind_project();
-    else if (eq(id,"open_note")) open_note();
+    else if (eq(id,"refresh_tree")) {
+        char project[4096];
+        if (!*workspace.root || !current_project(project) || !eq(workspace.root,project))
+            workspace_error("Проект TrorPad изменился. Вернитесь к исходному проекту или выберите текущий.");
+        else { refresh_tree(); draw_workspace(); }
+    } else if (eq(id,"note_tree")) {
+        char selected[4100];
+        if (*workspace.tree && decode(field(field(params,"value"),"id"),selected,sizeof selected)
+            && starts(selected,"n:") && valid_note(selected+2) && len(selected+2)<sizeof workspace.requested) {
+            cp(workspace.requested,sizeof workspace.requested,selected+2);
+            open_note();
+        }
+    } else if (eq(id,"open_note")) open_note();
     return 0;
 }

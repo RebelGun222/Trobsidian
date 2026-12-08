@@ -8,7 +8,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const eventsOfEditor = ['opened', 'changed', 'saved', 'activeChanged', 'status', 'folder'];
 const heading = (tree, title) => nodes(tree).find(n => n.type === 'heading' && n.text === title);
 const nodes = n => !n ? [] : [n, ...(n.children ?? []).flatMap(nodes)];
-async function harness() {
+async function harness({ listing = null } = {}) {
   const calls = [];
   let activeRoot = '/vault', activeNative = '/vault/index.php', pending, ui;
   const files = new Map([
@@ -26,6 +26,9 @@ async function harness() {
         ui = params.ui;
         return null;
       case 'info': return { root: activeRoot, path: activeNative, syntax: 'PHP' };
+      case 'list_notes':
+        if (!listing) throw new Error('unsupported API');
+        return listing;
       case 'read_file': {
         const name = activeRoot + '/' + params.path;
         if (!files.has(name)) throw new Error('not found');
@@ -153,4 +156,44 @@ test('first-use instructions distinguish the project, a relative path, and read-
   h.click('open_note');
   assert.doesNotMatch(copy(), /Не удалось открыть/);
   assert.ok(heading(h.view, 'Заметка Б'));
+});
+
+test('nested vault tree opens the exact Markdown on one click with no path field', async () => {
+  const listing = {items:[
+    {id:'d:Папка А',label:'Папка А',children:[{id:'n:Папка А/Заметка.MD',label:'Заметка'}]},
+    {id:'d:Папка Б',label:'Папка Б',children:[{id:'n:Папка Б/Заметка.md',label:'Заметка'}]},
+  ], partial:false};
+  const h = await harness({ listing });
+  h.event('panel_open', {panel:'notes'});
+  assert.equal(h.calls.filter(x => x.method === 'list_notes').length, 0);
+  h.click('use_project');
+  const tree = nodes(h.view).find(n => n.type === 'tree');
+  assert.deepEqual(tree?.items, listing.items);
+  assert.ok(!nodes(h.view).some(n => n.id === 'note_path'));
+  h.click('note_tree', {id:'d:Папка А',open:false});
+  assert.equal(h.calls.filter(x => x.method === 'read_file').length, 0);
+  h.click('note_tree', {id:'n:Папка А/Заметка.MD',open:false});
+  assert.ok(heading(h.view, 'Заметка А'));
+  assert.equal(nodes(h.view).find(n => n.type === 'tree').selected, 'n:Папка А/Заметка.MD');
+  h.click('note_tree', {id:'n:Папка Б/Заметка.md',open:false});
+  assert.ok(heading(h.view, 'Заметка Б'));
+  assert.ok(!heading(h.view, 'Заметка А'));
+  h.setRoot('/elsewhere');
+  h.click('note_tree', {id:'n:Папка А/Заметка.MD',open:false});
+  assert.equal(h.calls.filter(x => x.method === 'read_file').length, 2);
+});
+
+test('the stock fallback accepts Windows relative separators but not absolute or escaping input', async () => {
+  const h = await harness();
+  h.event('panel_open', {panel:'notes'});
+  h.click('use_project');
+  h.typePath(String.raw`Папка А\Заметка.MD`);
+  h.click('open_note');
+  assert.ok(heading(h.view, 'Заметка А'));
+  assert.equal(h.calls.filter(x => x.method === 'read_file').at(-1).params.path,'Папка А/Заметка.MD');
+  for (const path of [String.raw`..\Папка А\Заметка.MD`,String.raw`C:ault\Папка А\Заметка.MD`,String.raw`\vault\Папка А\Заметка.MD`]) {
+    h.typePath(path);
+    h.click('open_note');
+  }
+  assert.equal(h.calls.filter(x => x.method === 'read_file').length, 1);
 });

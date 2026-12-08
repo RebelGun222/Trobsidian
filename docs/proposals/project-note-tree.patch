@@ -1,0 +1,202 @@
+diff --git a/src/plugins/mod.rs b/src/plugins/mod.rs
+index 69257c1cd0e1d241330eb26254e1349fe78dd1d9..5fb10d021f6ecd472a558dd0a07079c4e32b21fc 100644
+--- a/src/plugins/mod.rs
++++ b/src/plugins/mod.rs
+@@ -1,6 +1,7 @@
+ pub mod catalog;
+ pub mod gate;
+-pub mod wasm;
++pub mod note_tree;
++mod wasm;
+ 
+ use std::io::{Read, Write};
+ use std::path::{Path, PathBuf};
+diff --git a/src/plugins/note_tree.rs b/src/plugins/note_tree.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4849cffbb4d4d48adae2c526fca3931c3fb38563
+--- /dev/null
++++ b/src/plugins/note_tree.rs
+@@ -0,0 +1,163 @@
++use serde_json::{Value, json};
++use std::{fs, path::Path};
++
++const ENTRY_LIMIT: usize = 512;
++const DEPTH_LIMIT: usize = 12;
++const TEXT_LIMIT: usize = 128 * 1024;
++
++struct Budget {
++    entries: usize,
++    text: usize,
++    partial: bool,
++}
++
++fn name_ok(name: &str) -> bool {
++    !name.is_empty()
++        && !name.starts_with(['.', ' '])
++        && !name.ends_with(['.', ' '])
++        && !name.chars().any(|c| c.is_control() || "\\/:*?\"<>|".contains(c))
++}
++
++fn is_link(meta: &fs::Metadata) -> bool {
++    if meta.file_type().is_symlink() {
++        return true;
++    }
++    #[cfg(windows)]
++    {
++        use std::os::windows::fs::MetadataExt;
++        // FILE_ATTRIBUTE_REPARSE_POINT, including directory junctions.
++        if meta.file_attributes() & 0x400 != 0 {
++            return true;
++        }
++    }
++    false
++}
++
++fn markdown(path: &Path) -> bool {
++    path.extension()
++        .and_then(|ext| ext.to_str())
++        .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
++}
++
++fn walk(
++    base: &Path,
++    folder: &Path,
++    prefix: &str,
++    depth: usize,
++    budget: &mut Budget,
++) -> std::io::Result<Vec<Value>> {
++    let dir = folder.canonicalize()?;
++    if !dir.starts_with(base) || fs::symlink_metadata(folder).map(|m| is_link(&m))? {
++        return Err(std::io::Error::other("Directory is outside the root or is a link"));
++    }
++    let mut entries = Vec::new();
++    for item in fs::read_dir(dir)? {
++        if budget.entries == 0 {
++            budget.partial = true;
++            break;
++        }
++        budget.entries -= 1;
++        let Ok(item) = item else { budget.partial = true; continue };
++        let Ok(name) = item.file_name().into_string() else { continue };
++        if !name_ok(&name) {
++            continue;
++        }
++        let path = item.path();
++        let Ok(meta) = fs::symlink_metadata(&path) else { budget.partial = true; continue };
++        let directory = meta.is_dir();
++        if !is_link(&meta) && (directory || meta.is_file() && markdown(&path)) {
++            entries.push((!directory, name.to_ascii_lowercase(), name, path));
++        }
++    }
++    entries.sort_unstable_by(|a, b| (&a.0, &a.1, &a.2).cmp(&(&b.0, &b.1, &b.2)));
++    let mut items = Vec::new();
++    for (file, _, name, path) in entries {
++        let relative = format!("{prefix}{name}");
++        let charge = relative.len() + name.len() + 100;
++        if relative.len() >= 3800 || charge > budget.text {
++            budget.partial = true;
++            continue;
++        }
++        budget.text -= charge;
++        if file {
++            items.push(json!({"id":format!("n:{relative}"),"label":name}));
++        } else {
++            let children = if depth >= DEPTH_LIMIT || budget.entries == 0 || budget.text == 0 {
++                budget.partial = true;
++                Vec::new()
++            } else {
++                walk(base, &path, &format!("{relative}/"), depth + 1, budget)
++                    .unwrap_or_else(|_| { budget.partial = true; Vec::new() })
++            };
++            items.push(json!({"id":format!("d:{relative}"),"label":name,"children":children}));
++        }
++    }
++    Ok(items)
++}
++
++pub(super) fn list(root: &Path) -> Result<Value, String> {
++    let base = root.canonicalize().map_err(|e| e.to_string())?;
++    let mut budget = Budget { entries: ENTRY_LIMIT, text: TEXT_LIMIT, partial: false };
++    let items = walk(&base,&base,"",0,&mut budget).map_err(|e| e.to_string())?;
++    Ok(json!({"items":items,"partial":budget.partial}))
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::{fs, path::PathBuf, sync::atomic::{AtomicUsize, Ordering}};
++
++    struct Vault(PathBuf);
++    impl Vault {
++        fn new() -> Self {
++            static NEXT: AtomicUsize = AtomicUsize::new(0);
++            let dir = std::env::temp_dir().join(format!(
++                "trobsidian-list-test-{}-{}",std::process::id(),NEXT.fetch_add(1,Ordering::Relaxed)));
++            fs::create_dir(&dir).unwrap();
++            Self(dir)
++        }
++    }
++    impl Drop for Vault {
++        fn drop(&mut self) { let _=fs::remove_dir_all(&self.0); }
++    }
++
++    #[test]
++    fn lists_nested_duplicate_names_and_hides_non_notes_and_config() {
++        let v = Vault::new();
++        for dir in ["Папка А","Папка Б",".obsidian","empty"] { fs::create_dir(v.0.join(dir)).unwrap(); }
++        for file in ["Папка А/Заметка.MD","Папка Б/Заметка.md",".obsidian/settings.md","README.markdown","picture.png"] {
++            fs::write(v.0.join(file),"fixture").unwrap();
++        }
++        let report = list(&v.0).unwrap();
++        let items = report["items"].as_array().unwrap();
++        assert_eq!(items.len(), 4);
++        assert_eq!(items[0]["id"], "d:empty");
++        assert_eq!(items[1]["children"][0]["id"], "n:Папка А/Заметка.MD");
++        assert_eq!(items[2]["children"][0]["id"], "n:Папка Б/Заметка.md");
++        assert_eq!(items[3]["id"], "n:README.markdown");
++        assert_eq!(report["partial"], false);
++    }
++
++    #[test]
++    fn reports_budget_exhaustion_and_handles_no_notes_without_error() {
++        let v=Vault::new();
++        let empty=list(&v.0).unwrap();
++        assert_eq!(empty["items"],json!([]));
++        assert_eq!(empty["partial"],false);
++        for i in 0..530 {fs::write(v.0.join(format!("{i:04}.md")),"fixture").unwrap();}
++        let limited=list(&v.0).unwrap();
++        assert_eq!(limited["partial"],true);
++        assert!(limited["items"].as_array().unwrap().len() <= 512);
++    }
++
++    #[cfg(unix)]
++    #[test]
++    fn refuses_linked_directories_and_linked_notes() {
++        use std::os::unix::fs::symlink;
++        let v=Vault::new();
++        let outside=Vault::new();
++        fs::write(outside.0.join("private.md"),"fixture").unwrap();
++        symlink(&outside.0,v.0.join("linked-folder")).unwrap();
++        symlink(outside.0.join("private.md"),v.0.join("linked-note.md")).unwrap();
++        assert_eq!(list(&v.0).unwrap()["items"],json!([]));
++    }
++}
+diff --git a/src/plugins/wasm.rs b/src/plugins/wasm.rs
+index b1929f555470ac4bdb4cebbec74b44a5d9f89821..911ec714228a62c00c2804f4ce756f66d490e0fe 100644
+--- a/src/plugins/wasm.rs
++++ b/src/plugins/wasm.rs
+@@ -934,6 +934,15 @@ fn request(host: &mut Host, method: &str, params: &Value) -> Result<Value, Strin
+             host.effects.push(Effect::OpenFile(path));
+             Ok(Value::Null)
+         }
++        "list_notes" => {
++            allowed(host, "fs")?;
++            let root = host
++                .snap
++                .as_ref()
++                .and_then(|s| s.root.as_deref())
++                .ok_or(tr!("нет открытой папки проекта"))?;
++            super::note_tree::list(root)
++        }
+         "read_file" | "write_file" => {
+             allowed(host, "fs")?;
+             let root = host
