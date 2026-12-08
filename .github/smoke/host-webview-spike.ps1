@@ -68,6 +68,10 @@ public static class Stage0Ui {
     if (info.focus==expected) return "native editor";
     return info.focus==IntPtr.Zero ? "none" : "native class "+ClassName(info.focus);
   }
+  public static bool NativeEditorHasKeyboard(IntPtr expected) {
+    var info=new GuiThreadInfo { size=(uint)Marshal.SizeOf<GuiThreadInfo>() };
+    return GetForegroundWindow()==expected && GetGUIThreadInfo(0,ref info) && info.focus==expected;
+  }
   public delegate bool EnumWindowsProc(IntPtr hwnd,IntPtr data);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback,IntPtr data);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
@@ -280,6 +284,49 @@ public static class Stage0Ui {
       }
       if ($ReturnValue) { return $actual }
     }
+    function Test-FocusSwatch($bmp,$rect,$r,$g,$b) {
+      $hits = 0
+      for ($y=$rect.T+5; $y -lt ($rect.T+$rect.H-5); $y+=7) {
+        for ($x=$rect.L+5; $x -lt ($rect.L+$rect.W-5); $x+=7) {
+          $c = $bmp.GetPixel($x,$y)
+          if ([Math]::Abs($c.R-$r) -le 3 -and [Math]::Abs($c.G-$g) -le 3 -and
+              [Math]::Abs($c.B-$b) -le 3) {
+            $hits++
+            if ($hits -ge 10) { return $true }
+          }
+        }
+      }
+      return $false
+    }
+    function Require-WebFocus($stage,$expected) {
+      $file = "focus-$stage.png"
+      $rect = Get-ProbeCaptureRect (Last-SurfaceBounds)
+      for ($n=0; $n -lt 6; $n++) {
+        Capture $file
+        $bmp = [System.Drawing.Bitmap]::new((Join-Path $out $file))
+        try {
+          $field = Test-FocusSwatch $bmp $rect 43 213 129
+          $button = Test-FocusSwatch $bmp $rect 255 191 46
+          if (($expected -eq 'input' -and $field -and !$button) -or
+              ($expected -eq 'button' -and $button -and !$field)) {
+            Write-Output "Keyboard probe ${stage}: $expected focused."
+            return
+          }
+        } finally { $bmp.Dispose() }
+        Start-Sleep -Milliseconds 250
+      }
+      throw "Focus probe ${stage}: expected $expected (field=$field button=$button)"
+    }
+    function Test-TabBoundary($stage) {
+      for ($n=0; $n -lt 8; $n++) {
+        if ([Stage0Ui]::NativeEditorHasKeyboard($h)) { break }
+        Start-Sleep -Milliseconds 180
+      }
+      $native = [Stage0Ui]::NativeEditorHasKeyboard($h)
+      Capture ("focus-exit-"+$stage+".png")
+      Write-Host ("Keyboard boundary {0}: host={1}; {2}" -f $stage,$native,[Stage0Ui]::DescribeFocus($h))
+      return $native
+    }
     function Require-DirtyPhpTitle($stage) {
       $expected = '● Index.php — TrorPad'
       for ($i=0; $i -lt 12; $i++) {
@@ -319,6 +366,15 @@ public static class Stage0Ui {
     function Require-FixtureUnchanged {
       node tests/reference/fixture.mjs verify $vault | Set-Content (Join-Path $out 'after.json')
       if ($LASTEXITCODE -ne 0 -or (Get-FileHash $php).Hash -ne $phpSha) { throw 'Native file changed' }
+    }
+    if ($dpi -eq 144) {
+      # Same app and geometry, before opening any plugin pane/WebView.
+      if (![Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,800,580,4)) { throw 'Could not size native comparison window' }
+      Start-Sleep -Milliseconds 700
+      if ((Count-State 'created') -ne 0) { throw 'Native comparison requires no WebView' }
+      Capture '00-native-only-800x580.png'
+      if (![Stage0Ui]::SetWindowPos($h,[IntPtr]::Zero,0,0,960,700,4)) { throw 'Could not restore native comparison window' }
+      Start-Sleep -Milliseconds 700
     }
     Capture '01-native.png'
     Click 359 18
@@ -366,6 +422,22 @@ public static class Stage0Ui {
     Write-ClipboardText 'Проверка панели'
     Require-FocusedText 'Проверка панели' 'embedded-first' -Exact
     Write-Output ("Keyboard focus in test field: " + [Stage0Ui]::DescribeFocus($h))
+    Require-WebFocus 'start' 'input'
+    [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+    Require-WebFocus 'tab-input-to-button' 'button'
+    [System.Windows.Forms.SendKeys]::SendWait('+{TAB}')
+    Require-WebFocus 'shift-tab-button-to-input' 'input'
+    [System.Windows.Forms.SendKeys]::SendWait('+{TAB}')
+    $backwardExit = Test-TabBoundary 'backward'
+    Click 500 254
+    Require-WebFocus 'start-forward-exit' 'input'
+    [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+    Require-WebFocus 'last-before-forward-exit' 'button'
+    [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+    $forwardExit = Test-TabBoundary 'forward'
+    # Restore the known starting control for the existing Escape regression;
+    # neither boundary check itself moves focus with the mouse.
+    Click 500 254
     # Native menu occupies the child pane's screen area when open.
     $hidden = Count-State 'hidden'
     Click 359 18
@@ -431,5 +503,8 @@ public static class Stage0Ui {
 
     Require-FixtureUnchanged
     Write-Output 'Native menu and PHP switch hid the local child; switching back reused one instance.'
+    if (!$forwardExit -or !$backwardExit) {
+      throw "Tab left WebView for native TrorPad: forward=$forwardExit backward=$backwardExit"
+    }
   } finally { if (Test-Path (Join-Path $out 'app-stderr.txt')) { Get-Content (Join-Path $out 'app-stderr.txt') }; if (!$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } }
 } finally { Stop-Transcript }

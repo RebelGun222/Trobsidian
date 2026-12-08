@@ -1043,7 +1043,7 @@ index 0000000..6907fd2
 +}
 diff --git a/src/app/webview_spike.rs b/src/app/webview_spike.rs
 new file mode 100644
-index 0000000..055bb92
+index 0000000..67ca078
 --- /dev/null
 +++ b/src/app/webview_spike.rs
 @@ -0,0 +1,240 @@
@@ -1072,7 +1072,7 @@ index 0000000..055bb92
 +const PAGE: &str = r#"<!doctype html><meta charset="utf-8">
 +<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 +<title>Trobsidian WebView spike</title>
-+<style>body{color:#ebf9ff;background:#18384b;padding:24px;font:18px system-ui}input,button{font:inherit}</style>
++<style>body{color:#ebf9ff;background:#18384b;padding:24px;font:18px system-ui}input,button{font:inherit}input:focus{background:#2bd581}button:focus{background:#ffbf2e}</style>
 +<h1>Trobsidian WebView spike</h1><p>Local test surface. No files or host bridge.</p>
 +<label>Focus probe <input id="focus" autocomplete="off"></label> <button type="button">Tab target</button>"#;
 +
