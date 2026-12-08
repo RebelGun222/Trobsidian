@@ -47,7 +47,9 @@ try {
   $version = (Get-Content (Join-Path $root 'plugin.json') -Raw | ConvertFrom-Json).version
   $zip = Join-Path $root ".baseline\Trobsidian for windows $version.zip"
   if (!(Test-Path -LiteralPath $zip)) { throw 'Expected same-run tested plugin package' }
-  Write-Output "Plugin package SHA256: $((Get-FileHash $zip -Algorithm SHA256).Hash)"
+  $pluginHash = (Get-FileHash $zip -Algorithm SHA256).Hash
+  $pluginHash | Set-Content (Join-Path $out 'plugin-sha256.txt')
+  Write-Output "Plugin package SHA256: $pluginHash"
   New-Item -ItemType Directory -Force $pluginDir | Out-Null
   Expand-Archive -Path $zip -DestinationPath $pluginDir -Force
   $manifest = Get-Content (Join-Path $pluginDir 'plugin.json') -Raw | ConvertFrom-Json
