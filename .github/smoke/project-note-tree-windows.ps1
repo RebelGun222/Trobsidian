@@ -792,6 +792,7 @@ public static class Stage0Ui {
       $report.RepeatedNoteDoesNotDuplicateHistory = $false
       $report.EmptyMarkdownOpensInReader = $false
       $report.RefreshRemovesDeletedNote = $false
+      $report.UnavailableForwardKeepsReaderAndHistory = $false
     }
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
@@ -1069,6 +1070,38 @@ public static class Stage0Ui {
         }
         Capture 'action-A11-deleted-row-removed.png'
         $report.RefreshRemovesDeletedNote = $true
+
+        # The deleted fixture is still the next history entry after Back.
+        # Enter it via the actual Forward button, not through the tree.
+        $beforeMissingHistory = Log-Size
+        Click-Probe 'button' 'note_forward'
+        $null = Read-Probe 'read-error' 'Не удалось открыть «Папка А/Пустая.md». Проверьте путь, UTF-8 и размер (до 512 КБ).' -afterChars $beforeMissingHistory
+        $null = Read-Probe 'heading' 'Заметка Б' -afterChars $beforeMissingHistory
+        Require-DirtyPhpTitle 'history-entry-missing'
+        Capture 'action-A18-missing-history-current-reader.png'
+        try {
+          # Restore only this disposable fixture, without refreshing the tree.
+          # A second Forward must open it from the same history position.
+          [IO.File]::WriteAllBytes($emptyNote,[byte[]]@())
+          $beforeHistoryRetry = Log-Size
+          Click-Probe 'button' 'note_forward'
+          $null = Read-Probe 'reader-empty-note' 'Пустая заметка.' -afterChars $beforeHistoryRetry
+          if ((Read-ReaderScroll 'Папка А/Пустая.md' $beforeHistoryRetry) -ne 0) {
+            throw 'Retrying the unavailable history entry did not restore its position'
+          }
+          Capture 'action-A18-restored-history-target.png'
+          $beforeBackFromRetry = Log-Size
+          Click-Probe 'button' 'note_back'
+          $null = Read-ReaderScroll 'Папка Б/Заметка.md' $beforeBackFromRetry
+          $afterRetryHeading = Read-Probe 'heading' 'Заметка Б' -afterChars $beforeBackFromRetry
+          if ((Reader-Hash $afterRetryHeading) -cne $activeSignature) {
+            throw 'Back after retry kept the wrong note or did not clear the error'
+          }
+          Require-DirtyPhpTitle 'history-entry-restored'
+          $report.UnavailableForwardKeepsReaderAndHistory = $true
+        } finally {
+          if (Test-Path -LiteralPath $emptyNote) { Remove-Item -LiteralPath $emptyNote }
+        }
       }
       Click-Probe 'leaf' 'n:Строки CRLF.MD'
       $null = Read-Probe 'heading' 'UTF-8 BOM'
