@@ -1,0 +1,278 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 1dc27f1f92310035a9c354f7f8bf8dd48d43f7e4..71d24320c6c9bb655ec7e4ec8415d4c48079bcef 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -6,6 +6,9 @@ edition = "2024"
+ license = "MIT OR Apache-2.0"
+ repository = "https://github.com/Jozef2J/tror"
+ 
++[features]
++trobsidian-native-spike = []
++
+ [dependencies]
+ arboard = { version = "3.6", default-features = false }
+ aes = "0.9"
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index 8088fbac2b918dc165a3e40561cfbbcf73d8076f..7d592cf04027a18cce84724de3dc457f9b2cda15 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -37,6 +37,8 @@ pub use frame::mcp_bridge;
+ mod modals;
+ mod owner;
+ 
++#[cfg(feature = "trobsidian-native-spike")]
++mod native_surface;
+ mod plugins;
+ mod tabs;
+ #[cfg(test)]
+@@ -301,6 +303,8 @@ pub struct TrorApp {
+     mcp_window: bool,
+     agent_feed: Vec<plugins::Activity>,
+     plugin_panels: std::collections::HashMap<u64, plugins::PluginPanel>,
++    #[cfg(feature = "trobsidian-native-spike")]
++    native_surface: Option<native_surface::Surface>,
+     find_files: crate::remote::findfiles::FindFiles,
+     find_out: Option<crate::remote::findfiles::Out>,
+     update: Updater,
+@@ -435,6 +439,9 @@ impl TrorApp {
+             mcp_window: false,
+             agent_feed: Vec::new(),
+             plugin_panels: Default::default(),
++            #[cfg(feature = "trobsidian-native-spike")]
++            native_surface: (std::env::var("TROR_NATIVE_SPIKE").as_deref() == Ok("1"))
++                .then(native_surface::Surface::new),
+             find_files: Default::default(),
+             find_out: None,
+             update: Default::default(),
+diff --git a/src/app/native_surface.rs b/src/app/native_surface.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..492013a8173f5ef54bffe85097269dc653012015
+--- /dev/null
++++ b/src/app/native_surface.rs
+@@ -0,0 +1,206 @@
++// Synthetic, opt-in comparison; no host buffer, network, or disk access.
++use super::egui;
++
++pub(super) struct Surface {
++    note: String,
++    editing: bool,
++}
++
++impl Surface {
++    pub(super) fn new() -> Self {
++        let mut note = String::from(
++            "# Synthetic note\n\nLocal content, no vault\n\n- One pane\n- No browser runtime\n",
++        );
++        for i in 1..=24 {
++            use std::fmt::Write as _;
++            writeln!(
++                note,
++                "\n## Section {i:02}\n\nOne paragraph of the scroll fixture."
++            )
++            .unwrap();
++        }
++        note.push_str("\n## End of fixture\n");
++        Self {
++            note,
++            editing: false,
++        }
++    }
++
++    fn editor_id() -> egui::Id {
++        egui::Id::unique("trobsidian-native-fixture-editor")
++    }
++
++    pub(super) fn show(&mut self, ui: &mut egui::Ui) {
++        ui.push_id("trobsidian-native-fixture", |ui| {
++            let beginning_edit = ui
++                .horizontal(|ui| {
++                    ui.label(egui::RichText::new("Trobsidian · Native fixture").strong());
++                    if !self.editing {
++                        ui.button("Edit fixture").clicked()
++                    } else {
++                        if ui.button("Read fixture").clicked() {
++                            self.editing = false;
++                        }
++                        false
++                    }
++                })
++                .inner;
++            if beginning_edit {
++                self.editing = true;
++            }
++
++            ui.separator();
++            egui::ScrollArea::vertical()
++                .auto_shrink(false)
++                .id_salt(if self.editing { "source" } else { "reading" })
++                .show(ui, |ui| {
++                    if self.editing {
++                        let edit = ui.add(
++                            egui::TextEdit::multiline(&mut self.note)
++                                .id(Self::editor_id())
++                                .font(egui::TextStyle::Monospace)
++                                .desired_width(ui.available_width())
++                                .desired_rows(8),
++                        );
++                        if beginning_edit {
++                            edit.request_focus();
++                        }
++                        return;
++                    }
++
++                    for line in self.note.lines() {
++                        let text = if let Some(title) = line.strip_prefix("# ") {
++                            egui::RichText::new(title).size(25.0).strong()
++                        } else if let Some(title) = line.strip_prefix("## ") {
++                            egui::RichText::new(title).size(18.0).strong()
++                        } else if let Some(item) = line.strip_prefix("- ") {
++                            egui::RichText::new(format!("• {item}"))
++                        } else if line.is_empty() {
++                            ui.add_space(3.0);
++                            continue;
++                        } else {
++                            egui::RichText::new(line)
++                        };
++                        ui.add(egui::Label::new(text).wrap());
++                    }
++                });
++        });
++    }
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use egui::{Context, Event, RawInput, Rect, Shape, vec2};
++
++    fn run(
++        ctx: &Context,
++        surface: &mut Surface,
++        size: egui::Vec2,
++        events: Vec<Event>,
++    ) -> egui::FullOutput {
++        let mut out = ctx.run_ui(
++            RawInput {
++                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
++                events,
++                ..Default::default()
++            },
++            |ui| {
++                egui::CentralPanel::default().show(ui, |ui| {
++                    surface.show(ui);
++                });
++            },
++        );
++        out.textures_delta.clear();
++        out
++    }
++
++    fn visit_text(shape: &Shape, mut f: impl FnMut(&egui::epaint::TextShape)) {
++        fn visit(shape: &Shape, f: &mut impl FnMut(&egui::epaint::TextShape)) {
++            match shape {
++                Shape::Text(t) => f(t),
++                Shape::Vec(group) => group.iter().for_each(|s| visit(s, f)),
++                _ => {}
++            }
++        }
++        visit(shape, &mut f);
++    }
++
++    fn painted(out: &egui::FullOutput, text: &str) -> Option<(f32, f32, Rect)> {
++        let mut found = None;
++        for clipped in &out.shapes {
++            visit_text(&clipped.shape, |s| {
++                if s.galley.job.text == text {
++                    found = Some((
++                        s.pos.y,
++                        s.galley.job.sections[0].format.font_id.size,
++                        clipped.clip_rect,
++                    ));
++                }
++            });
++        }
++        found
++    }
++
++    #[test]
++    fn reading_paints_a_heading_and_formatted_note_in_one_clipped_pane() {
++        for width in [340.0, 720.0] {
++            let ctx = Context::default();
++            let mut surface = Surface::new();
++            let out = run(&ctx, &mut surface, vec2(width, 420.0), vec![]);
++            let (y_head, font_head, head_clip) =
++                painted(&out, "Synthetic note").expect("visible heading");
++            let (y_body, font_body, _) =
++                painted(&out, "Local content, no vault").expect("visible body");
++            assert!(y_head < y_body && font_head > font_body);
++            assert!(head_clip.max.x <= width && head_clip.max.y <= 420.0);
++            assert!(painted(&out, "# Synthetic note").is_none());
++        }
++    }
++
++    #[test]
++    fn edit_uses_real_egui_text_events_and_mode_round_trip_preserves_the_buffer() {
++        let ctx = Context::default();
++        let size = vec2(520.0, 420.0);
++        let mut surface = Surface::new();
++        surface.editing = true;
++        run(&ctx, &mut surface, size, vec![]);
++        ctx.memory_mut(|m| m.request_focus(Surface::editor_id()));
++        run(&ctx, &mut surface, size, vec![Event::Text("Ж🙂".into())]);
++        assert!(surface.note.contains("Ж🙂"), "text edit receives events");
++        let draft = surface.note.clone();
++        surface.editing = false;
++        run(&ctx, &mut surface, size, vec![]);
++        surface.editing = true;
++        run(&ctx, &mut surface, size, vec![]);
++        assert_eq!(surface.note, draft);
++    }
++
++    #[test]
++    fn mouse_wheel_reveals_later_content_only_inside_the_reader() {
++        let ctx = Context::default();
++        let size = vec2(520.0, 230.0);
++        let mut surface = Surface::new();
++        let at = egui::pos2(210.0, 160.0);
++        let before = run(&ctx, &mut surface, size, vec![Event::PointerMoved(at)]);
++        let first = painted(&before, "Section 01").expect("top visible").0;
++        assert!(painted(&before, "End of fixture").is_none());
++        for _ in 0..15 {
++            run(
++                &ctx,
++                &mut surface,
++                size,
++                vec![Event::MouseWheel {
++                    unit: egui::MouseWheelUnit::Point,
++                    delta: vec2(0.0, -180.0),
++                    phase: egui::TouchPhase::Move,
++                    source: egui::MouseWheelSource::Unknown,
++                    modifiers: egui::Modifiers::NONE,
++                }],
++            );
++        }
++        let after = run(&ctx, &mut surface, size, vec![]);
++        assert!(painted(&after, "Section 01").map_or(true, |(y, _, _)| y < first));
++        let (y, _, clip) = painted(&after, "End of fixture").expect("bottom visible after scroll");
++        assert!(clip.y_range().contains(y));
++    }
++}
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 07c7f72f0b44c7200a22f228473036040585b45f..b79f01d1f14b9ae08289d644e51b98a54c76dd9b 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -437,6 +437,15 @@ impl TrorApp {
+     }
+ 
+     pub(in crate::app) fn plugin_pane(&mut self, ui: &mut Ui, key: u64, pal: &Palette) {
++        #[cfg(feature = "trobsidian-native-spike")]
++        if key == dock::plugin_key("trobsidian", "notes")
++            && self.plugin_panels.contains_key(&key)
++            && !self.settings.is_detached(Pane::Plugin(key))
++            && let Some(surface) = self.native_surface.as_mut()
++        {
++            surface.show(ui);
++            return;
++        }
+         let Some(panel) = self.plugin_panels.get_mut(&key) else {
+             ui.add_space(12.0);
+             ui.label(RichText::new(tr!("Плагин этой панели не загружен")).color(pal.subtext));

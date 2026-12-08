@@ -1,0 +1,53 @@
+name: TrorPad native fixture comparison
+on:
+  push:
+    branches: [verify/host-native]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-native-fixture:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Jozef2J/tror
+          ref: 7e1d1c76e7dc260ae9b06bef247e95cefe7f2695
+          path: host
+          persist-credentials: false
+      - name: Apply native-only patch to the disposable host checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C host rev-parse HEAD)" = 7e1d1c76e7dc260ae9b06bef247e95cefe7f2695
+          patch="$GITHUB_WORKSPACE/.host-native-exact.patch"
+          git show HEAD:docs/proposals/host-native-spike.patch > "$patch"
+          states="$(git apply --numstat "$patch")"
+          while IFS=$'\t' read -r added removed path; do
+            if git -C host cat-file -e "HEAD:$path" 2>/dev/null; then
+              git -C host show "HEAD:$path" > "host/$path"
+              want="$(git -C host rev-parse "HEAD:$path")"
+              actual="$(git -C host hash-object --no-filters "$path")"
+              test "$actual" = "$want"
+            fi
+          done <<< "$states"
+          git -C host -c core.autocrlf=false -c core.eol=lf apply --check "$patch"
+          git -C host -c core.autocrlf=false -c core.eol=lf apply "$patch"
+          git -C host diff --exit-code -- Cargo.lock
+      - name: Compile the opt-in host and test the exact native surface
+        working-directory: host
+        shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 build --locked --features trobsidian-native-spike
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked --features trobsidian-native-spike app::native_surface::tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
