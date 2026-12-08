@@ -443,3 +443,52 @@ test('native vault opens exactly 512 KiB without losing the final Markdown block
   assert.ok(heading(h.view,'Последний блок'),'an over-limit reply must not replace the current note');
   assert.match(JSON.stringify(h.view),/Не удалось открыть «Лишний байт\.md»/);
 });
+
+test('empty root lines preserve fenced code, list boundaries, and quoted text', async () => {
+  const h = await harness({vaultCap:true});
+  const fixture = [
+    '# Before "quotes" \\',
+    '', '', '', '',
+    '```text', 'first', '', '', 'last', '```',
+    '', '', '',
+    '- one', '', '  second paragraph', '',
+    '> quote', '>', '> quoted paragraph',
+    '', '', '', '', '# After 😀',
+  ].join('\r\n');
+  h.event('panel_open', {panel:'notes'});
+  h.setVault({grant:'lines', label:'Line fixture',content:fixture,
+    listing:{partial:false, workspace_split:true,items:[{id:'n:same.md',label:'same.md'}]}});
+  h.event('vault_changed', {panel:'notes'});
+  h.click('note_tree', {id:'n:same.md',open:false},'notes','lines');
+  assert.ok(heading(h.view,'Before "quotes" \\'));
+  assert.ok(heading(h.view,'After 😀'));
+  assert.ok(nodes(h.view).some(n=>n.type==='code' && n.text==='first\n\n\nlast'));
+  const all=nodes(h.view).map(n=>n.text??'').join('\n');
+  assert.match(all,/one/);
+  assert.match(all,/second paragraph/);
+  assert.match(all,/quoted paragraph/);
+});
+
+test('512 KiB with repeated escaped LF or CRLF retains the final heading', async () => {
+  const h = await harness({vaultCap:true});
+  const fixtures = new Map([
+    ['LF.md', ['\n', 'Конец LF']],
+    ['CRLF.MARKDOWN', ['\r\n', 'Конец CRLF']],
+  ]);
+  const files = Object.fromEntries([...fixtures].map(([name,[eol, heading]])=>{
+    const before = '# Начало' + eol + eol;
+    const after = '## ' + heading + eol;
+    const rest = 512*1024 - enc.encode(before + after).length;
+    const text = before + eol.repeat(Math.floor(rest/eol.length)) + '\n'.repeat(rest%eol.length) + after;
+    assert.equal(enc.encode(text).length,512*1024);
+    return [name,text];
+  }));
+  h.event('panel_open', {panel:'notes'});
+  h.setVault({grant:'eols',label:'EOL fixture',files,
+    listing:{partial:false,workspace_split:true,items:[...fixtures.keys()].map(name=>({id:'n:'+name,label:name}))}});
+  h.event('vault_changed', {panel:'notes'});
+  for (const [name,[,title]] of fixtures) {
+    h.click('note_tree', {id:'n:'+name,open:false},'notes','eols');
+    assert.ok(heading(h.view,title));
+  }
+});

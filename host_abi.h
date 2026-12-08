@@ -26,7 +26,68 @@ static const char* endval(const char*s){s=skip(s);if(*s=='"')return endstr(s);if
 static const char* field(const char*s,const char*k){if(!s)return 0;s=skip(s);if(*s++!='{')return 0;while(1){s=skip(s);if(*s!='"')return 0;const char*e=endstr(s);int match=(size_t)(e-s)==len(k)+2;for(size_t i=0;match&&k[i];i++)if(s[i+1]!=k[i])match=0;s=skip(e);if(*s++!=':')return 0;s=skip(s);if(match)return s;s=skip(endval(s));if(*s++!=',')return 0;}}
 static unsigned hex(char c){if(c>='0'&&c<='9')return c-'0';if(c>='a'&&c<='f')return c-'a'+10;if(c>='A'&&c<='F')return c-'A'+10;return 0;}
 static void utf(B*b,unsigned c){if(c<128)putc_(b,c);else if(c<2048){putc_(b,192|(c>>6));putc_(b,128|(c&63));}else if(c<65536){putc_(b,224|(c>>12));putc_(b,128|((c>>6)&63));putc_(b,128|(c&63));}else{putc_(b,240|(c>>18));putc_(b,128|((c>>12)&63));putc_(b,128|((c>>6)&63));putc_(b,128|(c&63));}}
-static int decode(const char*s,char*d,size_t cap){B b=buf(d,cap);if(!s||*s++!='"')return 0;while(*s&&*s!='"'){unsigned c=(unsigned char)*s++;if(c=='\\'){c=*s++;if(c=='n')c='\n';else if(c=='r')c='\r';else if(c=='t')c='\t';else if(c=='b')c=8;else if(c=='f')c=12;else if(c=='u'){if(!s[0]||!s[1]||!s[2]||!s[3])return 0;c=0;for(int i=0;i<4;i++)c=c*16+hex(*s++);if(c>=0xd800&&c<=0xdbff&&starts(s,"\\u")&&s[2]&&s[3]&&s[4]&&s[5]){s+=2;unsigned lo=0;for(int i=0;i<4;i++)lo=lo*16+hex(*s++);if(lo>=0xdc00&&lo<=0xdfff)c=0x10000+((c-0xd800)<<10)+lo-0xdc00;}if(!c|| (c>=0xd800&&c<=0xdfff))c=0xfffd;utf(&b,c);continue;}}putc_(&b,c);}return *s=='"'&&!b.fail;}
+static int decode(const char*s,char*d,size_t cap){
+    B b=buf(d,cap);
+    if(!s||*s++!='"')return 0;
+    while(*s&&*s!='"'){
+        if(*s!='\\'){
+            const char *from=s;
+            do { s++; } while(*s&&*s!='"'&&*s!='\\');
+            addn(&b,from,(size_t)(s-from));
+            if(b.fail)return 0;
+            continue;
+        }
+        s++;
+        unsigned c=(unsigned char)*s;
+        if(!c)return 0;
+        s++;
+        if(c=='n'||c=='r'){
+            /* Batch JSON escaped line endings without changing the note bytes. */
+            const char *run=s-2;
+            char byte=c=='n'?'\n':'\r';
+            unsigned other=c=='n'?'r':'n';
+            if(s[0]=='\\'&&s[1]==other){
+                s+=2;
+                while(s[0]=='\\'&&s[1]==c&&s[2]=='\\'&&s[3]==other)s+=4;
+                size_t count=(size_t)(s-run)/2;
+                if(count>=b.cap-b.n)return 0;
+                char next=other=='n'?'\n':'\r';
+                char *out=b.s+b.n;
+                for(size_t i=0;i<count;i+=2){out[i]=byte;out[i+1]=next;}
+                b.n+=count;
+            }else{
+                while(s[0]=='\\'&&s[1]==c)s+=2;
+                size_t count=(size_t)(s-run)/2;
+                if(count>=b.cap-b.n)return 0;
+                memset(b.s+b.n,byte,count);
+                b.n+=count;
+            }
+            b.s[b.n]=0;
+            continue;
+        }
+        if(c=='t')c='\t';
+        else if(c=='b')c=8;
+        else if(c=='f')c=12;
+        else if(c=='u'){
+            if(!s[0]||!s[1]||!s[2]||!s[3])return 0;
+            c=0;
+            for(int i=0;i<4;i++)c=c*16+hex(*s++);
+            if(c>=0xd800&&c<=0xdbff&&starts(s,"\\u")&&s[2]&&s[3]&&s[4]&&s[5]){
+                s+=2;
+                unsigned lo=0;
+                for(int i=0;i<4;i++)lo=lo*16+hex(*s++);
+                if(lo>=0xdc00&&lo<=0xdfff)c=0x10000+((c-0xd800)<<10)+lo-0xdc00;
+            }
+            if(!c||(c>=0xd800&&c<=0xdfff))c=0xfffd;
+            utf(&b,c);
+            if(b.fail)return 0;
+            continue;
+        }
+        putc_(&b,c);
+        if(b.fail)return 0;
+    }
+    return *s=='"';
+}
 static B req(const char*m){B b=buf(request,J);add(&b,"{\"method\":");quote(&b,m);add(&b,",\"params\":{");return b;}
 static const char* send(B*b){add(b,"}}");if(b->fail)return 0;unsigned n=host_call(b->s,b->n);if(n>=J)return 0;host_take(reply);reply[n]=0;return field(reply,"ok");}
 static const char* call0(const char*m){B b=req(m);return send(&b);}

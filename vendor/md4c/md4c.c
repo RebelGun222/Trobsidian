@@ -6400,6 +6400,23 @@ md_process_doc(MD_CTX *ctx)
     MD_ENTER_BLOCK(MD_BLOCK_DOC, NULL);
 
     while(off < ctx->size) {
+        /* Trobsidian: a run of empty, top-level lines cannot change the
+         * already-reset blank state. Skip just line endings, never whitespace
+         * inside a code/HTML block or list/quote, and keep source offsets. */
+        if(pivot_line == &md_dummy_blank_line && ctx->current_block == NULL &&
+            ctx->n_containers == 0 && ctx->html_block_type == 0 &&
+            !ctx->last_line_has_list_loosening_effect && ISNEWLINE(off))
+        {
+            const MD_CHAR *pattern = CH(off) == _T('\n') ?
+                _T("\n\n\n\n\n\n\n\n") : _T("\r\n\r\n\r\n\r\n");
+            while(ctx->size - off >= 8 &&
+                  memcmp(ctx->text + off, pattern, 8 * sizeof(MD_CHAR)) == 0)
+                off += 8;
+            while(off < ctx->size && ISNEWLINE(off))
+                off++;
+            continue;
+        }
+
         if(line == pivot_line)
             line = (line == &line_buf[0] ? &line_buf[1] : &line_buf[0]);
 
