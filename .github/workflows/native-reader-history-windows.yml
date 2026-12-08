@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           declare -A normalized=()
-          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch; do
+          for tracked_patch in docs/proposals/project-note-tree.patch docs/proposals/project-note-tree-gui-probe.patch docs/proposals/windows-preview-profile.patch docs/proposals/sidebar-workspace.patch docs/proposals/native-vault.patch docs/proposals/reader-scroll.patch docs/proposals/reader-history-toolbar.patch docs/proposals/note-tree-folder-row.patch; do
             patch="$GITHUB_WORKSPACE/.project-note-tree.patch"
             git show "HEAD:$tracked_patch" > "$patch"
             states="$(git apply --numstat "$patch")"
@@ -84,6 +84,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo +1.100.1 test --locked workspace_width::tests:: -- --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.100.1 test --locked note_tree_row_tests:: -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build the tested Windows host
         working-directory: host
         shell: pwsh
@@ -99,13 +101,28 @@ jobs:
           pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -NoProject -ReaderHistory
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $check = Get-Content .reader-history-evidence/desktop-checks.json -Raw | ConvertFrom-Json
-          foreach ($flag in @('NoProject','ReaderHistory','SeparateBytesUnchanged','StockProfileUnchanged')) {
+          foreach ($flag in @('NoProject','EmptyFolderRow','ReaderHistory','SeparateBytesUnchanged','StockProfileUnchanged')) {
             if ($check.$flag -ne $true) { throw "Missing native reader check: $flag" }
+          }
+      - name: Recheck note tree without changing the open TrorPad project
+        shell: pwsh
+        run: |
+          $env:TROB_SPIKE_HOST = Join-Path $PWD 'host/target/debug/trorpad.exe'
+          $appdata = [Environment]::GetFolderPath('ApplicationData')
+          $disposable = Join-Path $appdata 'trobsidian-for-windows-preview\data'
+          if (Test-Path -LiteralPath $disposable) { Remove-Item -LiteralPath $disposable -Recurse -Force }
+          pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $check = Get-Content .vault-evidence/desktop-checks.json -Raw | ConvertFrom-Json
+          foreach ($flag in @('PhpDirtyBefore','Bound','NoteA','NoteB','BomCrLf','InvalidEncoding','PhpExactAfter','DiskUnchanged','StockProfileUnchanged','WideSidebar','NarrowNavigator','NativeFolderPicker','CancelKeepsNote','SwitchesIndependentFolder','SeparateBytesUnchanged')) {
+            if ($check.$flag -ne $true) { throw "Missing native vault check: $flag" }
           }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows-native-reader-history-evidence
-          path: .reader-history-evidence/
+          path: |
+            .reader-history-evidence/
+            .vault-evidence/
           include-hidden-files: true
           if-no-files-found: warn

@@ -1,0 +1,72 @@
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 1ed35d7..af2ab65 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -341,11 +341,8 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                 for item in list {
+                     let item_id = text_of(item, "id");
+                     let label = text_of(item, "label");
+-                    let has_children = item
+-                        .get("children")
+-                        .and_then(Value::as_array)
+-                        .is_some_and(|c| !c.is_empty());
+-                    if has_children {
++                    let children = item.get("children").and_then(Value::as_array);
++                    if children.is_some_and(|entries| !entries.is_empty()) {
+                         let open = item.get("open").and_then(Value::as_bool).unwrap_or(false);
+                         let header =
+                             egui::CollapsingHeader::new(RichText::new(&label).color(pal.text))
+@@ -364,6 +361,13 @@ fn render(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out: &mut Vec
+                         {
+                             *picked = Some((item_id.clone(), true));
+                         }
++                    } else if inline && trace && children.is_some() {
++                        // An empty *visible listing* is still a directory. Do not
++                        // offer the note button or infer that the disk is empty.
++                        let caption = tf!("Папка: {}", "Folder: {}", label);
++                        let row = ui.add(egui::Label::new(RichText::new(caption).color(pal.subtext))
++                            .truncate().selectable(false));
++                        trace_tree_probe(ui, "empty-folder", &item_id, row.rect);
+                     } else {
+                         let button = egui::Button::selectable(selected == item_id, label.as_str());
+                         let response = if inline {
+@@ -1122,3 +1126,39 @@ impl TrorApp {
+     }
+ }
+ 
++
++#[cfg(test)]
++mod note_tree_row_tests {
++    use super::*;
++    use egui_kittest::Harness;
++    use egui_kittest::kittest::{NodeT, Queryable};
++
++    #[test]
++    fn inline_note_tree_marks_empty_folders_without_turning_them_into_note_buttons() {
++        let pal = crate::theme::palette(true, 0, &Default::default());
++        let mut tree = json!({
++            "type":"tree", "id":"note_tree", "inline":true,
++            "items":[
++                {"id":"d:Attachments","label":"Attachments","children":[]},
++                {"id":"n:Example.md","label":"Example.md"}
++            ]
++        });
++        let mut harness = Harness::builder().build_ui_state(
++            move |ui, out: &mut Vec<(String, Value)>| render(ui, &pal, 7, &mut tree, out),
++            Vec::new(),
++        );
++        harness.run_steps(3);
++        let folder = harness.get_by_label_contains(": Attachments");
++        assert!(!folder.accesskit_node().data().supports_action(egui::accesskit::Action::Click));
++        assert!(!folder.accesskit_node().data().supports_action(egui::accesskit::Action::Focus));
++        folder.click();
++        harness.run_steps(2);
++        assert!(harness.state().is_empty());
++        harness.get_by_label("Example.md").click();
++        harness.run_steps(2);
++        assert!(harness.state().iter().any(|(id, event)|
++            id == "note_tree" && event.get("id").and_then(Value::as_str) == Some("n:Example.md")));
++        assert!(!harness.state().iter().any(|(_, event)|
++            event.get("id").and_then(Value::as_str) == Some("d:Attachments")));
++    }
++}

@@ -456,7 +456,10 @@ public static class Stage0Ui {
     }
     if ($NoProject) {
       $noProjectReport = [ordered]@{ NoProject=$false; SeparateBytesUnchanged=$false; StockProfileUnchanged=$false }
-      if ($ReaderHistory) { $noProjectReport.ReaderHistory = $false }
+      if ($ReaderHistory) {
+        $noProjectReport.EmptyFolderRow = $false
+        $noProjectReport.ReaderHistory = $false
+      }
       try {
         Click 359 18
         Click 379 51
@@ -467,6 +470,17 @@ public static class Stage0Ui {
         Capture 'no-project-vault-open.png'
         $noProjectReport.NoProject = $true
         if ($ReaderHistory) {
+          # The stock fixture contains only a PNG in this folder. In the notes
+          # tree it must be a folder label, never a selectable Markdown leaf.
+          $folder = Read-Probe 'empty-folder' 'd:Вложения'
+          $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+            [Text.Encoding]::UTF8.GetBytes('d:Вложения'))).ToLowerInvariant()
+          if ((Get-Content (Join-Path $out 'app-stderr.txt') -Raw) -match "\[trob-tree\] leaf $digest ") {
+            throw 'Folder without visible Markdown rendered as a note button'
+          }
+          Click $folder.X $folder.Y
+          Capture 'empty-folder-row.png'
+          $noProjectReport.EmptyFolderRow = $true
           Test-ReaderHistory
           $noProjectReport.ReaderHistory = $true
         }
