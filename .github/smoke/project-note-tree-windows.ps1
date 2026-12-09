@@ -175,8 +175,8 @@ public static class Stage0Ui {
     }
     return "";
   }
-  public static bool ClickNativeFolderCancel(IntPtr hwnd) {
-    if (GetForegroundWindow()!=hwnd || Title(hwnd)!="Select Folder" || ClassName(hwnd)!="#32770") return false;
+  public static bool ClickNativeDialogCancel(IntPtr hwnd,string expectedTitle) {
+    if (GetForegroundWindow()!=hwnd || Title(hwnd)!=expectedTitle || ClassName(hwnd)!="#32770") return false;
     IntPtr button=GetDlgItem(hwnd,2);
     return button!=IntPtr.Zero && ClassName(button)=="Button" &&
       IsWindowVisible(button) && IsWindowEnabled(button) && Title(button).Replace("&","")=="Cancel" &&
@@ -471,6 +471,18 @@ public static class Stage0Ui {
         Capture 'action-A03-01-picker-cancelled.png'
         $flags.CancelZipPickerKeepsPlugins = $true
 
+        # Enter a valid archive path and use the actual native mouse Cancel
+        # rather than Esc or the separate app confirmation's Cancel button.
+        $dialog = Open-ZipPicker
+        [System.Windows.Forms.SendKeys]::SendWait('%n')
+        Write-ClipboardText ([IO.Path]::GetFullPath($zip))
+        Capture 'action-A03-mouse-01-valid-zip-in-picker.png' $dialog
+        Click-DialogCancel $dialog 'Open' 'action-A03-mouse-cancel-missing.png'
+        Wait-ZipPickerReturn $dialog
+        Require-NoInstall $pluginsBefore 'native picker mouse Cancel with valid ZIP'
+        Capture 'action-A03-mouse-02-picker-cancelled.png'
+        $flags.MouseCancelZipPickerKeepsPlugins = $true
+
         $dialog = Open-ZipPicker
         $beforeCancelPrompt = Log-Size
         Choose-TestZip $dialog
@@ -523,7 +535,12 @@ public static class Stage0Ui {
       Write-Output 'Installed plugin.json and plugin.wasm match the tested ZIP exactly.'
     }
 
-    function Click-FolderCancel([IntPtr]$dialog) {
+    function Click-DialogCancel([IntPtr]$dialog, [string]$expectedTitle, [string]$evidence) {
+      if ([Stage0Ui]::GetForegroundWindow() -ne $dialog -or [Stage0Ui]::ClassName($dialog) -cne '#32770' -or
+          [Stage0Ui]::Pid($dialog) -ne $app.Id -or [Stage0Ui]::Title($dialog) -cne $expectedTitle) {
+        Capture $evidence
+        throw "Expected owned foreground native '$expectedTitle' dialog before clicking Cancel"
+      }
       $element = [System.Windows.Automation.AutomationElement]::FromHandle($dialog)
       $name = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::NameProperty, 'Cancel')
@@ -538,16 +555,16 @@ public static class Stage0Ui {
         $x = [int]($rect.X + $rect.Width / 2)
         $y = [int]($rect.Y + $rect.Height / 2)
         if ([Stage0Ui]::ClickOwnedScreenPoint($dialog,$x,$y)) {
-          Write-Output "Clicked visible folder picker Cancel at $x,$y."
+          Write-Output "Clicked visible '$expectedTitle' dialog Cancel at $x,$y."
           return
         }
       }
-      if ([Stage0Ui]::ClickNativeFolderCancel($dialog)) {
-        Write-Output 'Clicked visible native folder picker Cancel.'
+      if ([Stage0Ui]::ClickNativeDialogCancel($dialog,$expectedTitle)) {
+        Write-Output "Clicked visible native '$expectedTitle' dialog Cancel."
         return
       }
-      Capture 'picker-cancel-not-found.png' $dialog
-      throw 'No clickable Cancel button in the owned native folder dialog'
+      Capture $evidence $dialog
+      throw "No clickable Cancel button in the owned native '$expectedTitle' dialog"
     }
 
     function Vault-Dialog([string]$path, [switch]$Cancel, [string]$MouseCancelEvidence) {
@@ -570,7 +587,7 @@ public static class Stage0Ui {
       if ($dialog -eq [IntPtr]::Zero) { Capture 'picker-not-found.png'; throw 'Did not find the owned system folder picker' }
       if ($MouseCancelEvidence) {
         Capture $MouseCancelEvidence $dialog
-        Click-FolderCancel $dialog
+        Click-DialogCancel $dialog 'Select Folder' 'picker-cancel-not-found.png'
       } elseif ($Cancel) {
         [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
       } else {
@@ -939,6 +956,7 @@ public static class Stage0Ui {
         $noProjectReport.InstallFromZip = $false
         if ($Outline) {
           $noProjectReport.CancelZipPickerKeepsPlugins = $false
+          $noProjectReport.MouseCancelZipPickerKeepsPlugins = $false
           $noProjectReport.CancelZipConfirmationKeepsPlugins = $false
           $noProjectReport.InstallPermissionLabels = $false
         }
