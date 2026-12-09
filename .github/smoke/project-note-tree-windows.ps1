@@ -734,6 +734,32 @@ public static class Stage0Ui {
       $returnedB = Read-ReaderScroll $fileB $forward
       if ($returnedB -ne 0) { throw 'Forward did not restore the second note offset' }
       Capture 'history-03-forward-B.png'
+
+      # Replace the existing Forward destination (B) by opening a different
+      # note after Back. Then navigate Back/Forward through the new branch.
+      $beforeBranch = Log-Size
+      Click-Probe 'button' 'note_back'
+      $null = Read-ReaderScroll $fileA $beforeBranch
+      Capture 'action-A18-branch-01-before-new-note.png'
+      $branchFile = 'План.md'
+      $newBranch = Log-Size
+      Click-Probe 'leaf' "n:$branchFile"
+      if ((Read-ReaderScroll $branchFile $newBranch) -ne 0) { throw 'New branch did not open at the top' }
+      $branchHeading = Read-Probe 'heading' 'План испытаний' -afterChars $newBranch
+      $branchPixels = Reader-Hash $branchHeading
+      Capture 'action-A18-branch-02-new-note.png'
+      $backOnBranch = Log-Size
+      Click-Probe 'button' 'note_back'
+      $branchOffset = Read-ReaderScroll $fileA $backOnBranch
+      if ([Math]::Abs($branchOffset-$offsetA) -gt 2) { throw 'Back on new branch lost the saved reader position' }
+      $forwardOnBranch = Log-Size
+      Click-Probe 'button' 'note_forward'
+      if ((Read-ReaderScroll $branchFile $forwardOnBranch) -ne 0 -or
+          (Reader-Hash $branchHeading) -cne $branchPixels) {
+        throw 'Forward did not follow the new history branch to the same note'
+      }
+      Capture 'action-A18-branch-03-forward-to-new-note.png'
+      $flags.NewVisitReplacesForwardHistory = $true
       Write-Output "Reader history offsets observed in actual native panes: $startA -> $offsetA -> $startB -> $returned -> $returnedB"
     }
 
@@ -819,6 +845,7 @@ public static class Stage0Ui {
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
         $noProjectReport.ReaderHistory = $false
+        $noProjectReport.NewVisitReplacesForwardHistory = $false
         $noProjectReport.ReadBoundary = $false
       }
       try {
