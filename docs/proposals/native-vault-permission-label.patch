@@ -1,0 +1,24 @@
+diff --git a/src/app/plugins/manager.rs b/src/app/plugins/manager.rs
+index 2f09ac9..0b1e9e0 100644
+--- a/src/app/plugins/manager.rs
++++ b/src/app/plugins/manager.rs
+@@ -71,6 +71,7 @@ fn revoked(manager: &Manager, id: &str) -> bool {
+ fn permission(name: &str) -> &'static str {
+     match name {
+         "fs" => tr!("чтение и запись файлов в открытой папке проекта"),
++        "independent_vault" => tr!("чтение и просмотр списка заметок в выбранной вами папке (без записи)"),
+         "network" => tr!("запросы в интернет (HTTP)"),
+         "hosts" => {
+             tr!("файлы на удалённых хостах из ваших профилей (пароли плагину не передаются)")
+diff --git a/src/i18n/en.rs b/src/i18n/en.rs
+index 5441d4b..be70ab7 100644
+--- a/src/i18n/en.rs
++++ b/src/i18n/en.rs
+@@ -1220,6 +1220,7 @@ pub const EN: &[(&str, &str)] = &[
+     ("хранилище недоступно", "store not available"),
+     ("частая смена — геометрия сохранена", "frequent changes — geometry kept"),
+     ("чтение и запись файлов в открытой папке проекта", "read and write files in the open project folder"),
++    ("чтение и просмотр списка заметок в выбранной вами папке (без записи)", "read and list notes in a folder you choose (no write access)"),
+     ("чтение с сервера…", "reading from the server…"),
+     ("чтение", "read"),
+     ("шрифт интерфейса кода размер текста межстрочный интервал масштаб окна скругление углов оформление экспорт импорт сбросить", "font interface code text size line spacing window scale corner rounding appearance export import reset"),
