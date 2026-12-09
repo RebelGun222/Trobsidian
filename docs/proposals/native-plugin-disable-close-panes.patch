@@ -1,0 +1,31 @@
+diff --git a/src/app/plugins/manager.rs b/src/app/plugins/manager.rs
+index acfea0b..db95471 100644
+--- a/src/app/plugins/manager.rs
++++ b/src/app/plugins/manager.rs
+@@ -487,6 +487,26 @@ impl TrorApp {
+             }
+         }
+         if let Some((id, on)) = toggle {
++            if !on {
++                // Capture only this worker's panes before removing it. Sync
++                // rebuilds the registry but deliberately keeps dock layout.
++                let panes: Vec<_> = self
++                    .plugins
++                    .workers()
++                    .find(|(_, worker)| worker.id() == id.as_str())
++                    .map(|(_, worker)| {
++                        worker
++                            .panels()
++                            .iter()
++                            .map(|def| Pane::Plugin(dock::plugin_key(&id, &def.id)))
++                            .collect()
++                    })
++                    .unwrap_or_default();
++                for pane in panes {
++                    dock::hide(&mut self.dock, pane);
++                    self.settings.attach(pane);
++                }
++            }
+             self.plugins
+                 .reload_with(self.settings.switch_plugin(id, on));
+             changed = true;
