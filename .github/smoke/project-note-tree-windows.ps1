@@ -664,6 +664,33 @@ public static class Stage0Ui {
       Menu-BackgroundBrightness
     }
 
+    function Wrapped-EditorInk([string]$name) {
+      # The synthetic buffer contains no line breaks. Below the first row
+      # the dark editor is blank unless the long line visually wraps.
+      if (![Stage0Ui]::MoveInside($h,[int](490 * $scale),[int](400 * $scale))) {
+        throw 'Could not move the pointer off the compact menu'
+      }
+      Start-Sleep -Milliseconds 400
+      Capture $name
+      $p = [Stage0Ui+Point]::new()
+      $p.x = [int](100 * $scale)
+      $p.y = [int](130 * $scale)
+      if (![Stage0Ui]::ClientToScreen($h,[ref]$p)) { throw 'Could not locate wrapped editor text region' }
+      $img = [Drawing.Bitmap]::new([int](150 * $scale),[int](80 * $scale))
+      $g = [Drawing.Graphics]::FromImage($img)
+      try {
+        $g.CopyFromScreen($p.x,$p.y,0,0,$img.Size)
+        $ink = 0
+        for ($y=0; $y -lt $img.Height; $y++) {
+          for ($x=0; $x -lt $img.Width; $x++) {
+            $c = $img.GetPixel($x,$y)
+            if ($c.R -gt 100 -and $c.G -gt 100 -and $c.B -gt 100) { $ink++ }
+          }
+        }
+        $ink
+      } finally { $g.Dispose(); $img.Dispose() }
+    }
+
     function Reader-Hash($point) {
       Client-RegionHash ($point.X - 32) ($point.Y - 10) 95 24
     }
@@ -925,6 +952,7 @@ public static class Stage0Ui {
         $noProjectReport.MenuGeometryMeasured = $false
         $noProjectReport.CompactToolbarNewTab = $false
         $noProjectReport.CompactThemeRoundTrip = $false
+        $noProjectReport.CompactWrapRoundTrip = $false
       }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
@@ -1170,6 +1198,31 @@ public static class Stage0Ui {
             throw 'New tab in the compact menu did not create an actual native document'
           }
           $noProjectReport.CompactToolbarNewTab = $true
+
+          # Keep the draft in the synthetic native tab; never write a file.
+          $line = ('WWWW 12345 Wrap audit alphabet READY ' * 45).TrimEnd()
+          Click 115 83
+          Write-ClipboardText $line
+          Require-FocusedText $line 'compact-wrap-before' -Exact
+          [System.Windows.Forms.SendKeys]::SendWait('^{HOME}')
+          $off = Wrapped-EditorInk 'menu-wrap-01-off.png'
+          Click-Probe 'compact-tools' 'menu'
+          Click-Probe 'compact-tools-item' 'wrap'
+          $on = Wrapped-EditorInk 'menu-wrap-02-on.png'
+          Click-Probe 'compact-tools' 'menu'
+          Click-Probe 'compact-tools-item' 'wrap'
+          $restored = Wrapped-EditorInk 'menu-wrap-03-off-restored.png'
+          [ordered]@{ DPI=$dpi; Off=$off; On=$on; Restored=$restored; DraftLength=$line.Length } |
+            ConvertTo-Json | Set-Content (Join-Path $out 'menu-wrap.json')
+          if ($off -gt 20 -or $restored -gt 20 -or $on -lt 100) {
+            throw "Compact wrap action did not visibly wrap and restore the synthetic line: $off -> $on -> $restored"
+          }
+          if ([Stage0Ui]::Title($h) -cne '● New 1 — TrorPad') {
+            throw 'Changing wrap changed the active unsaved native tab'
+          }
+          Click 115 83
+          Require-FocusedText $line 'compact-wrap-restored' -Exact
+          $noProjectReport.CompactWrapRoundTrip = $true
         }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
         $noProjectReport.SeparateBytesUnchanged = $true
