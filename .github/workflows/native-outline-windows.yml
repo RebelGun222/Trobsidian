@@ -113,7 +113,7 @@ jobs:
           pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -NoProject -ReaderHistory -InstallZip -Outline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $check = Get-Content .reader-history-evidence/desktop-checks.json -Raw | ConvertFrom-Json
-          foreach ($flag in @('InstallFromZip','NoProject','EmptyFolderRow','ReaderHistory','NewVisitReplacesForwardHistory','HistoryEndpointControls','ReadBoundary','OutlineWideMouse','OutlineNarrowKeyboard','MenuReentryKeepsReader','MenuGeometryMeasured','CompactToolbarNewTab','CancelBeforeFirstGrant','MouseCancelBeforeFirstGrant','MouseCancelKeepsBoundReader','CloseReopenRequiresNewGrant','RestartKeepsInstallRequiresNewGrant','PluginToggleResetsWorkspace','CancelZipPickerKeepsPlugins','CancelZipConfirmationKeepsPlugins','InstallPermissionLabels','SeparateBytesUnchanged','StockProfileUnchanged')) {
+          foreach ($flag in @('InstallFromZip','NoProject','EmptyFolderRow','ReaderHistory','NewVisitReplacesForwardHistory','HistoryEndpointControls','ReadBoundary','OutlineWideMouse','OutlineNarrowKeyboard','MenuReentryKeepsReader','MenuGeometryMeasured','CompactToolbarNewTab','CompactThemeRoundTrip','CancelBeforeFirstGrant','MouseCancelBeforeFirstGrant','MouseCancelKeepsBoundReader','CloseReopenRequiresNewGrant','RestartKeepsInstallRequiresNewGrant','PluginToggleResetsWorkspace','CancelZipPickerKeepsPlugins','CancelZipConfirmationKeepsPlugins','InstallPermissionLabels','SeparateBytesUnchanged','StockProfileUnchanged')) {
             if ($check.$flag -ne $true) { throw "Missing native reader check: $flag" }
           }
       - name: Recheck note tree without changing the open TrorPad project
@@ -189,7 +189,7 @@ jobs:
           pwsh -NoProfile -STA -File ./.github/smoke/project-note-tree-windows.ps1 -NativeVault -NoProject -ReaderHistory -InstallZip -Outline -ExpectedDpi ${{ matrix.dpi }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $check = Get-Content .reader-history-evidence/desktop-checks.json -Raw | ConvertFrom-Json
-          foreach ($flag in @('InstallFromZip','NoProject','EmptyFolderRow','ReaderHistory','NewVisitReplacesForwardHistory','HistoryEndpointControls','ReadBoundary','OutlineWideMouse','OutlineNarrowKeyboard','MenuReentryKeepsReader','MenuGeometryMeasured','CompactToolbarNewTab','CancelBeforeFirstGrant','MouseCancelBeforeFirstGrant','MouseCancelKeepsBoundReader','CloseReopenRequiresNewGrant','RestartKeepsInstallRequiresNewGrant','PluginToggleResetsWorkspace','CancelZipPickerKeepsPlugins','CancelZipConfirmationKeepsPlugins','InstallPermissionLabels','SeparateBytesUnchanged','StockProfileUnchanged')) {
+          foreach ($flag in @('InstallFromZip','NoProject','EmptyFolderRow','ReaderHistory','NewVisitReplacesForwardHistory','HistoryEndpointControls','ReadBoundary','OutlineWideMouse','OutlineNarrowKeyboard','MenuReentryKeepsReader','MenuGeometryMeasured','CompactToolbarNewTab','CompactThemeRoundTrip','CancelBeforeFirstGrant','MouseCancelBeforeFirstGrant','MouseCancelKeepsBoundReader','CloseReopenRequiresNewGrant','RestartKeepsInstallRequiresNewGrant','PluginToggleResetsWorkspace','CancelZipPickerKeepsPlugins','CancelZipConfirmationKeepsPlugins','InstallPermissionLabels','SeparateBytesUnchanged','StockProfileUnchanged')) {
             if ($check.$flag -ne $true) { throw "Missing native reader check: $flag" }
           }
       - uses: actions/upload-artifact@v4

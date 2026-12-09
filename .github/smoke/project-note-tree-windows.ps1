@@ -633,6 +633,37 @@ public static class Stage0Ui {
       } finally { $g.Dispose(); $img.Dispose(); $bytes.Dispose() }
     }
 
+    function Menu-BackgroundBrightness {
+      # Sample inside the app's menu band, above the lettering. The native
+      # title bar is deliberately excluded: it can follow Windows instead.
+      $p = [Stage0Ui+Point]::new()
+      $p.x = [int](200 * $scale)
+      $p.y = [int](4 * $scale)
+      if (![Stage0Ui]::ClientToScreen($h,[ref]$p)) { throw 'Could not locate menu background' }
+      $img = [Drawing.Bitmap]::new(8,4)
+      $g = [Drawing.Graphics]::FromImage($img)
+      try {
+        $g.CopyFromScreen($p.x,$p.y,0,0,$img.Size)
+        $total = 0
+        for ($y=0; $y -lt $img.Height; $y++) {
+          for ($x=0; $x -lt $img.Width; $x++) {
+            $c = $img.GetPixel($x,$y)
+            $total += $c.R + $c.G + $c.B
+          }
+        }
+        [int][Math]::Round($total / (3 * $img.Width * $img.Height))
+      } finally { $g.Dispose(); $img.Dispose() }
+    }
+
+    function Sample-CompactTheme([string]$name) {
+      if (![Stage0Ui]::MoveInside($h,[int](270 * $scale),[int](400 * $scale))) {
+        throw 'Could not move the pointer off the compact menu'
+      }
+      Start-Sleep -Milliseconds 400
+      Capture $name
+      Menu-BackgroundBrightness
+    }
+
     function Reader-Hash($point) {
       Client-RegionHash ($point.X - 32) ($point.Y - 10) 95 24
     }
@@ -893,6 +924,7 @@ public static class Stage0Ui {
         $noProjectReport.PluginToggleResetsWorkspace = $false
         $noProjectReport.MenuGeometryMeasured = $false
         $noProjectReport.CompactToolbarNewTab = $false
+        $noProjectReport.CompactThemeRoundTrip = $false
       }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
@@ -1101,14 +1133,34 @@ public static class Stage0Ui {
           Capture 'action-A07-toggle-06-regrant.png'
           $noProjectReport.PluginToggleResetsWorkspace = $true
 
-          # The compact menu must retain all stock no-document controls.
+          # Both compact theme clicks must change what Windows really paints,
+          # not merely show a menu item or flip a test-only state.
           Resize-Editor 540
-          $beforeActions = Log-Size
+          $dark = Sample-CompactTheme 'menu-theme-01-dark.png'
+          $readerBeforeTheme = Workspace-TopHash 75 110
+          $beforeTheme = Log-Size
           Click-Probe 'compact-tools' 'menu'
+          # Verify the same stock no-document items on the first opening,
+          # when visibility can be proven by fresh layout trace entries.
           foreach ($command in @('new','hosts','console','wrap','theme')) {
-            $null = Read-Probe 'compact-tools-item' $command -afterChars $beforeActions
+            $null = Read-Probe 'compact-tools-item' $command -afterChars $beforeTheme
           }
           Capture 'menu-05-compact-actions.png'
+          Click-Probe 'compact-tools-item' 'theme'
+          $light = Sample-CompactTheme 'menu-theme-02-light.png'
+          Click-Probe 'compact-tools' 'menu'
+          Click-Probe 'compact-tools-item' 'theme'
+          $restored = Sample-CompactTheme 'menu-theme-03-dark-restored.png'
+          $sameReaderPixels = (Workspace-TopHash 75 110) -ceq $readerBeforeTheme
+          [ordered]@{ DPI=$dpi; Dark=$dark; Light=$light; Restored=$restored; ReaderRestored=$sameReaderPixels } |
+            ConvertTo-Json | Set-Content (Join-Path $out 'menu-theme.json')
+          if ($dark -gt 85 -or $light -lt 170 -or [Math]::Abs($dark-$restored) -gt 5) {
+            throw "Compact theme action did not visibly switch and restore the app theme: $dark -> $light -> $restored"
+          }
+          if (!$sameReaderPixels) { throw 'Changing theme twice left the vault reader in a different state' }
+          $noProjectReport.CompactThemeRoundTrip = $true
+
+          Click-Probe 'compact-tools' 'menu'
           Click-Probe 'compact-tools-item' 'new'
           for ($i=0; $i -lt 12 -and [Stage0Ui]::Title($h) -cnotmatch '^(?:● )?New 1 — TrorPad$'; $i++) {
             Start-Sleep -Milliseconds 250
