@@ -1,0 +1,60 @@
+diff --git a/src/app/menu.rs b/src/app/menu.rs
+index c0f611a..3ae1a9d 100644
+--- a/src/app/menu.rs
++++ b/src/app/menu.rs
+@@ -532,7 +532,7 @@ impl TrorApp {
+                 }
+             });
+             super::plugins::trace_tree_probe(ui, "install-ui", "plugins", plugin_menu.response.rect);
+-            ui.menu_button(tr!("Справка"), |ui| {
++            let help = ui.menu_button(tr!("Справка"), |ui| {
+                 ui.set_min_width(220.0);
+                 if item(ui, tr!("Справка TrorPad"), &key("help"), true) {
+                     actions.push(Action::Help(false));
+@@ -544,7 +544,7 @@ impl TrorApp {
+                     actions.push(Action::Help(true));
+                 }
+             });
+-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
++            let tools = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                 ui.spacing_mut().item_spacing.x = 2.0;
+                 let theme_hint = if self.settings.look.dark {
+                     tr!("Светлая тема")
+@@ -589,13 +589,33 @@ impl TrorApp {
+                 ) {
+                     actions.push(Action::Toggle(Pane::Hosts));
+                 }
+-                if crate::widgets::plus_button(ui, pal, egui::vec2(30.0, 26.0))
+-                    .on_hover_text(tr!("Новая вкладка"))
+-                    .clicked()
+-                {
++                let new_tab = crate::widgets::plus_button(ui, pal, egui::vec2(30.0, 26.0))
++                    .on_hover_text(tr!("Новая вкладка"));
++                if new_tab.clicked() {
+                     actions.push(Action::New);
+                 }
++                new_tab.rect
+             });
++            // Test-only geometry from the real responses, including overlap.
++            static AUDIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++            if *AUDIT.get_or_init(|| std::env::var("TROR_TREE_SMOKE").as_deref() == Ok("1")) {
++                let px = ui.ctx().pixels_per_point();
++                let width = (ui.ctx().content_rect().width() * px).round() as i32;
++                let help_right = (help.response.rect.right() * px).round() as i32;
++                let tools_left = (tools.inner.left() * px).round() as i32;
++                let rects = (width, help_right, tools_left);
++                let changed = ui.data_mut(|d| {
++                    let id = egui::Id::new("trob-menu-edge-audit");
++                    let changed = d.get_temp::<(i32, i32, i32)>(id) != Some(rects);
++                    if changed {
++                        d.insert_temp(id, rects);
++                    }
++                    changed
++                });
++                if changed {
++                    eprintln!("[trob-menu-gap] {width} {help_right} {tools_left}");
++                }
++            }
+         });
+     }
+ }

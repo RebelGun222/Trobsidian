@@ -372,6 +372,26 @@ public static class Stage0Ui {
       $p = Read-Probe $kind $key
       Click-Physical $p.X $p.Y
     }
+    function Read-MenuGap([int]$logicalWidth, [int]$afterChars) {
+      $expected = [int][Math]::Round($logicalWidth * $scale)
+      $wait = [Diagnostics.Stopwatch]::StartNew()
+      do {
+        $raw = [string](Get-Content (Join-Path $out 'app-stderr.txt') -Raw)
+        $fresh = $raw.Substring([Math]::Min($afterChars,$raw.Length))
+        $matches = [regex]::Matches($fresh,'\[trob-menu-gap\] (\d+) (-?\d+) (-?\d+)')
+        for ($i=$matches.Count-1; $i -ge 0; $i--) {
+          $parts = $matches[$i].Groups
+          $width = [int]$parts[1].Value
+          if ([Math]::Abs($width-$expected) -gt [int](24*$scale)) { continue }
+          $help = [int]$parts[2].Value
+          $tools = [int]$parts[3].Value
+          return [ordered]@{ Width=$width; HelpRight=$help; NewTabLeft=$tools; Gap=($tools-$help) }
+        }
+        Start-Sleep -Milliseconds 150
+      } while ($wait.ElapsedMilliseconds -lt 6500)
+      Capture "menu-gap-missing-$logicalWidth.png"
+      throw "Did not measure menu items at expected window width $logicalWidth"
+    }
     function Open-Note([string]$folder,[string]$heading,[string]$shot) {
       Click-Probe 'branch' "d:$folder"
       Click-Probe 'leaf' "n:$folder/Заметка.md"
@@ -806,6 +826,9 @@ public static class Stage0Ui {
       $narrowLayout = Log-Size
       Resize-Editor 540
       $null = Read-Probe 'layout' 'narrow_reader' -afterChars $narrowLayout
+      $menuGeometry.NarrowAfter = Read-MenuGap 540 $narrowLayout
+      $menuGeometry | ConvertTo-Json | Set-Content (Join-Path $out 'menu-geometry.json')
+      $flags.MenuGeometryMeasured = $true
       Capture 'menu-04-narrow-with-plugin.png'
       $before = Log-Size
       Click-Probe 'button' 'outline_toggle'
@@ -865,6 +888,7 @@ public static class Stage0Ui {
         $noProjectReport.CloseReopenRequiresNewGrant = $false
         $noProjectReport.RestartKeepsInstallRequiresNewGrant = $false
         $noProjectReport.PluginToggleResetsWorkspace = $false
+        $noProjectReport.MenuGeometryMeasured = $false
       }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
@@ -878,7 +902,12 @@ public static class Stage0Ui {
           Neutral-WorkspacePointer
           $homeTabs = Workspace-TopHash 43 20
           Capture 'menu-01-wide-before-plugin.png'
+          $menuGeometry = [ordered]@{ DPI=$ExpectedDpi; WideBefore=(Read-MenuGap 960 0) }
+          if ($menuGeometry.WideBefore.Gap -lt 0) { throw 'Menu controls overlap even in the reference wide window' }
+          $beforeNarrow = Log-Size
           Resize-Editor 540
+          $menuGeometry.NarrowBefore = Read-MenuGap 540 $beforeNarrow
+          $menuGeometry | ConvertTo-Json | Set-Content (Join-Path $out 'menu-geometry.json')
           Capture 'menu-02-narrow-before-plugin.png'
           Resize-Editor 960
         }
