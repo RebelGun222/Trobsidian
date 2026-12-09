@@ -76,12 +76,17 @@ try {
   $phpSha = (Get-FileHash $php).Hash
   $separateB = Join-Path $bin 'Отдельная база Б'
   $separateC = Join-Path $bin 'Отдельная база В'
+  $nativeOpenMd = Join-Path $separateC 'A20-Preview.md'
   if ($NativeVault) {
     node tests/reference/fixture.mjs create $separateB | Set-Content (Join-Path $out 'before-B.json')
     if ($LASTEXITCODE -ne 0) { throw 'Vault B fixture setup failed' }
     New-Item -ItemType Directory -Force $separateC | Out-Null
     '# Отдельная база Б' | Set-Content -Encoding utf8 (Join-Path $separateB 'Версия.md')
     '# Отдельная база В' | Set-Content -Encoding utf8 (Join-Path $separateC 'Версия.md')
+    if ($Outline) {
+      @('# Windows A20 preview','','**Distinct synthetic reader fixture**') |
+        Set-Content -Encoding utf8 -LiteralPath $nativeOpenMd
+    }
     if ($ReaderHistory) {
       $body = 1..60 | ForEach-Object { "Длинная строка синтетической заметки $_. Проверка прокрутки внутри Trobsidian.", '' }
       $noteA = @('# Длинная заметка А','') + $body
@@ -953,6 +958,7 @@ public static class Stage0Ui {
         $noProjectReport.CompactToolbarNewTab = $false
         $noProjectReport.CompactThemeRoundTrip = $false
         $noProjectReport.CompactWrapRoundTrip = $false
+        $noProjectReport.NativeMarkdownRouteMeasured = $false
       }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
@@ -1160,6 +1166,8 @@ public static class Stage0Ui {
           $null = Read-Probe 'heading' 'Отдельная база В' -afterChars $beforeAfterToggle
           Capture 'action-A07-toggle-06-regrant.png'
           $noProjectReport.PluginToggleResetsWorkspace = $true
+          Neutral-WorkspacePointer
+          $boundReaderBeforeNativeOpen = Workspace-TopHash 75 110
 
           # Both compact theme clicks must change what Windows really paints,
           # not merely show a menu item or flip a test-only state.
@@ -1223,6 +1231,67 @@ public static class Stage0Ui {
           Click 115 83
           Require-FocusedText $line 'compact-wrap-restored' -Exact
           $noProjectReport.CompactWrapRoundTrip = $true
+
+          # A20: characterize how the exact current candidate distinguishes
+          # a real host open from a click inside the already granted vault.
+          # The raw editor is a measured gap, not the desired acceptance.
+          Resize-Editor 960
+          [System.Windows.Forms.SendKeys]::SendWait('^o')
+          $dialog = [IntPtr]::Zero
+          for ($i=0; $i -lt 35; $i++) {
+            $front = [Stage0Ui]::GetForegroundWindow()
+            if ($front -ne $h -and [Stage0Ui]::ClassName($front) -eq '#32770' -and [Stage0Ui]::Pid($front) -eq $app.Id) {
+              $dialog = $front
+              break
+            }
+            Start-Sleep -Milliseconds 250
+          }
+          if ($dialog -eq [IntPtr]::Zero) {
+            Capture 'action-A20-open-dialog-missing.png'
+            throw 'Ctrl+O did not open a native file picker owned by TrorPad'
+          }
+          Capture 'action-A20-01-native-file-picker.png' $dialog
+          [System.Windows.Forms.SendKeys]::SendWait('%n')
+          Write-ClipboardText ([IO.Path]::GetFullPath($nativeOpenMd))
+          [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+          for ($i=0; $i -lt 30 -and [Stage0Ui]::GetForegroundWindow() -ne $h; $i++) {
+            Start-Sleep -Milliseconds 250
+          }
+          if ([Stage0Ui]::GetForegroundWindow() -ne $h) {
+            Capture 'action-A20-native-picker-not-closed.png' $dialog
+            throw 'Choosing the Markdown fixture did not return to TrorPad'
+          }
+          $nativeTitle = 'A20-Preview.md — TrorPad'
+          for ($i=0; $i -lt 12 -and [Stage0Ui]::Title($h) -cne $nativeTitle; $i++) {
+            Start-Sleep -Milliseconds 250
+          }
+          Capture 'action-A20-02-native-open.png'
+          if ([Stage0Ui]::Title($h) -cne $nativeTitle) {
+            throw 'A20 characterization no longer shows the expected separate Markdown source tab; inspect before drawing a conclusion'
+          }
+          Click 115 83
+          $raw = Require-FocusedText '# Windows A20 preview' 'native-md-source' -ReturnValue
+          if (!$raw.Contains('**Distinct synthetic reader fixture**')) {
+            throw 'The separate Markdown source tab did not expose raw Markdown syntax'
+          }
+          [System.Windows.Forms.SendKeys]::SendWait('^{HOME}')
+          Click 359 18
+          Click 379 51
+          Neutral-WorkspacePointer
+          Capture 'action-A20-03-existing-vault-note.png'
+          if ([Stage0Ui]::Title($h) -ceq $nativeTitle -or
+              (Workspace-TopHash 75 110) -cne $boundReaderBeforeNativeOpen) {
+            throw 'Returning to Trobsidian did not restore the already bound reader'
+          }
+          $beforeTreeA20 = Log-Size
+          Click-Probe 'leaf' 'n:A20-Preview.md'
+          $null = Read-Probe 'heading' 'Windows A20 preview' -afterChars $beforeTreeA20
+          $treeRendered = [Stage0Ui]::Title($h) -cne $nativeTitle
+          Capture 'action-A20-04-same-file-in-reader.png'
+          if (!$treeRendered) { throw 'Tree click used the native source tab instead of the Trobsidian reader' }
+          [ordered]@{ DPI=$dpi; NativeRawSource=$true; SameFileRenderedFromTree=$treeRendered; AutomaticReaderAccepted=$false } |
+            ConvertTo-Json | Set-Content (Join-Path $out 'action-A20.json')
+          $noProjectReport.NativeMarkdownRouteMeasured = $true
         }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
         $noProjectReport.SeparateBytesUnchanged = $true
