@@ -863,6 +863,7 @@ public static class Stage0Ui {
         $noProjectReport.MouseCancelBeforeFirstGrant = $false
         $noProjectReport.MouseCancelKeepsBoundReader = $false
         $noProjectReport.CloseReopenRequiresNewGrant = $false
+        $noProjectReport.RestartKeepsInstallRequiresNewGrant = $false
       }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
@@ -888,6 +889,7 @@ public static class Stage0Ui {
         if ($Outline) {
           Neutral-WorkspacePointer
           $unboundArea = Workspace-TopHash 68 117
+          $unboundTabs = Workspace-TopHash 43 20
           Capture 'menu-03-wide-with-plugin.png'
           Vault-Dialog -Cancel
           Neutral-WorkspacePointer
@@ -973,6 +975,55 @@ public static class Stage0Ui {
           Test-Outline $noProjectReport
           Test-PluginCloseReopen $homeTabs $unboundArea
           $noProjectReport.CloseReopenRequiresNewGrant = $true
+
+          # Close the entire disposable Windows application normally, then
+          # start the same executable with its existing preview profile.
+          $pluginFilesBeforeRestart = Profile-Hashes $pluginDir
+          if (!$pluginFilesBeforeRestart) { throw 'Installed plugin is missing before restart' }
+          Capture 'action-A06-restart-01-old-process-bound.png'
+          if ([Stage0Ui]::GetForegroundWindow() -ne $h -or [Stage0Ui]::Pid($h) -ne $app.Id) {
+            throw 'Cannot close the wrong foreground window'
+          }
+          $originalPid = $app.Id
+          [System.Windows.Forms.SendKeys]::SendWait('%{F4}')
+          if (!$app.WaitForExit(15000)) { throw 'The original editor did not exit after Alt+F4' }
+          if ($app.ExitCode -ne 0) { throw "Original editor exited with $($app.ExitCode)" }
+          Move-Item -LiteralPath (Join-Path $out 'app-stderr.txt') -Destination (Join-Path $out 'before-restart-stderr.txt')
+          $launchTime = Get-Date
+          $app = Start-Process -FilePath $exe -PassThru -RedirectStandardError (Join-Path $out 'app-stderr.txt')
+          if ($app.Id -eq $originalPid) { throw 'The restart did not prove a distinct editor PID' }
+          Write-Output "Editor process restarted: $originalPid -> $($app.Id)."
+          $h = [IntPtr]::Zero
+          for ($i=0; $i -lt 35; $i++) {
+            Require-EditorProcess 'waiting for the restarted window'
+            $h = [Stage0Ui]::Editor($app.Id)
+            if ($h -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Seconds 1
+          }
+          if ($h -eq [IntPtr]::Zero) { throw 'No interactive window in the restarted editor' }
+          [Stage0Ui]::SetForegroundWindow($h) | Out-Null
+          Start-Sleep -Seconds 2
+          Resize-Editor 960
+          if ([Stage0Ui]::GetForegroundWindow() -ne $h) {
+            [Stage0Ui]::Click($h,160,-10,1)
+            Start-Sleep -Milliseconds 450
+          }
+          Click 359 18
+          Click 379 51
+          $null = Read-Probe 'heading' 'Trobsidian'
+          Neutral-WorkspacePointer
+          Capture 'action-A06-restart-02-unbound.png'
+          if ((Workspace-TopHash 43 20) -cne $unboundTabs -or
+              (Workspace-TopHash 68 117) -cne $unboundArea -or
+              (Profile-Hashes $pluginDir) -cne $pluginFilesBeforeRestart) {
+            throw 'After restart the plugin/tab, unbound workspace or installed files differed'
+          }
+          Vault-Dialog $separateB
+          $beforeRestartNote = Log-Size
+          Click-Probe 'leaf' 'n:Версия.md'
+          $null = Read-Probe 'heading' 'Отдельная база Б' -afterChars $beforeRestartNote
+          Capture 'action-A06-restart-03-new-grant.png'
+          $noProjectReport.RestartKeepsInstallRequiresNewGrant = $true
         }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
         $noProjectReport.SeparateBytesUnchanged = $true
