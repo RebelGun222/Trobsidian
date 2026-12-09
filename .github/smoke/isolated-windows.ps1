@@ -1,3 +1,5 @@
+param([switch]$StockButtons)
+
 $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
 $out = Join-Path $root '.workspace-evidence'
@@ -33,9 +35,16 @@ try {
   $version = (Get-Content (Join-Path $root 'plugin.json') -Raw | ConvertFrom-Json).version
   $zip = Join-Path $root ".baseline\trobsidian-$version.zip"
   if (!(Test-Path $zip)) { throw 'Expected package built in this workflow' }
-  New-Item -ItemType Directory -Force $pluginDir | Out-Null
-  Expand-Archive -Path $zip -DestinationPath $pluginDir -Force
-  $manifest = Get-Content (Join-Path $pluginDir 'plugin.json') -Raw | ConvertFrom-Json
+  if ($StockButtons) {
+    if (Test-Path -LiteralPath $pluginDir) { throw 'Stock ZIP installation requires a clean runner profile' }
+    $manifest = Get-Content (Join-Path $root 'plugin.json') -Raw | ConvertFrom-Json
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+  } else {
+    New-Item -ItemType Directory -Force $pluginDir | Out-Null
+    Expand-Archive -Path $zip -DestinationPath $pluginDir -Force
+    $manifest = Get-Content (Join-Path $pluginDir 'plugin.json') -Raw | ConvertFrom-Json
+  }
+  $zipHash = (Get-FileHash -LiteralPath $zip).Hash
   if ($manifest.id -ne 'trobsidian' -or $manifest.version -ne $version) { throw 'Unexpected plugin baseline' }
   Write-Output "Plugin package SHA256: $((Get-FileHash $zip).Hash)"
   node tests/reference/fixture.mjs create $vault | Set-Content (Join-Path $out 'before.json')
@@ -56,6 +65,9 @@ public static class Stage0Ui {
   [StructLayout(LayoutKind.Sequential)] public struct Rect {public int left,top,right,bottom;}
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+  public static uint Pid(IntPtr hwnd){GetWindowThreadProcessId(hwnd,out uint pid);return pid;}
+
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder buf,int max);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd,IntPtr insert,int x,int y,int w,int h,uint flags);
   public static string ClassName(IntPtr hwnd){var b=new System.Text.StringBuilder(100);GetClassName(hwnd,b,b.Capacity);return b.ToString();}
@@ -127,6 +139,82 @@ public static class Stage0Ui {
         throw "$a and $b are identical; input may not have reached the desktop"
       }
     }
+    if ($StockButtons) {
+      if ($dpi -ne 96) { throw "Stock Windows button calibration requires 96 DPI, got $dpi" }
+      function Click-StockPrimary([int]$left,[int]$top,[int]$width,[int]$height) {
+        # The official English stock dark theme uses a filled blue primary
+        # action. Find its actual painted rows inside a bounded dialog region.
+        if ([Stage0Ui]::GetForegroundWindow() -ne $h -or [Stage0Ui]::Pid($h) -ne $app.Id) {
+          throw 'Stock window lost foreground before locating its action'
+        }
+        $p = [Stage0Ui+Point]::new()
+        $p.x=$left; $p.y=$top
+        if (![Stage0Ui]::ClientToScreen($h,[ref]$p)) { throw 'No client origin' }
+        $img = [Drawing.Bitmap]::new($width,$height)
+        $g = [Drawing.Graphics]::FromImage($img)
+        try {
+          $g.CopyFromScreen($p.x,$p.y,0,0,$img.Size)
+          $ys = [Collections.Generic.List[int]]::new()
+          $minX=$width; $maxX=-1
+          for ($y=0; $y -lt $height; $y++) {
+            $paint=0; $first=$width; $last=-1
+            for ($x=0; $x -lt $width; $x++) {
+              $c=$img.GetPixel($x,$y)
+              if ([Math]::Abs($c.R-142) -le 3 -and [Math]::Abs($c.G-166) -le 3 -and $c.B -ge 252) {
+                $paint++; $first=[Math]::Min($first,$x); $last=$x
+              }
+            }
+            if ($paint -ge 22) {
+              $ys.Add($y);$minX=[Math]::Min($minX,$first);$maxX=[Math]::Max($maxX,$last)
+            }
+          }
+          if ($ys.Count -lt 12 -or ($ys[-1]-$ys[0]) -gt 38) { throw 'Could not isolate one stock primary button in the expected dialog region' }
+          Click ($left+[int](($minX+$maxX)/2)) ($top+[int](($ys[0]+$ys[-1])/2))
+        } finally { $g.Dispose(); $img.Dispose() }
+      }
+      Click 359 18
+      Capture 'stock-install-01-plugins-menu.png'
+      Click 403 95
+      Capture 'stock-install-02-manager.png'
+      Click-StockPrimary 480 100 175 270
+      $dialog=[IntPtr]::Zero
+      for ($i=0; $i -lt 25; $i++) {
+        $front=[Stage0Ui]::GetForegroundWindow()
+        if ($front -ne $h -and [Stage0Ui]::ClassName($front) -eq '#32770' -and [Stage0Ui]::Pid($front) -eq $app.Id) {
+          $dialog=$front;break
+        }
+        Start-Sleep -Milliseconds 250
+      }
+      if ($dialog -eq [IntPtr]::Zero) { Capture 'stock-install-picker-missing.png'; throw 'Official TrorPad did not show its owned ZIP picker' }
+      [System.Windows.Forms.SendKeys]::SendWait('%n')
+      [System.Windows.Forms.Clipboard]::SetText([IO.Path]::GetFullPath($zip))
+      [System.Windows.Forms.SendKeys]::SendWait('^v')
+      Start-Sleep -Milliseconds 350
+      [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+      for ($i=0; $i -lt 25 -and [Stage0Ui]::GetForegroundWindow() -ne $h; $i++) { Start-Sleep -Milliseconds 250 }
+      if ([Stage0Ui]::GetForegroundWindow() -ne $h) { throw 'Stock ZIP picker did not return to TrorPad' }
+      Start-Sleep -Milliseconds 650
+      Capture 'stock-install-03-confirmation.png'
+      if (Test-Path -LiteralPath $pluginDir) { throw 'ZIP was installed before explicit confirmation' }
+      Click-StockPrimary 163 275 85 210
+      $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+      try {
+        foreach ($name in @('plugin.json','plugin.wasm')) {
+          $entry=$archive.GetEntry($name)
+          if ($null -eq $entry) { throw "Missing $name in package" }
+          $stream=$entry.Open()
+          try { $expectedHash=(Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
+          $installed=Join-Path $pluginDir $name
+          if (!(Test-Path -LiteralPath $installed) -or (Get-FileHash -LiteralPath $installed).Hash -cne $expectedHash) {
+            throw "Original TrorPad did not install exact $name bytes"
+          }
+        }
+      } finally { $archive.Dispose() }
+      if ((Get-FileHash -LiteralPath $zip).Hash -cne $zipHash) { throw 'Source ZIP changed during installation' }
+      Capture 'stock-install-04-exact-plugin-installed.png'
+      [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+      Start-Sleep -Milliseconds 750
+    }
     Capture '01-native.png'
     Click 359 18
     Capture '02-menu.png'
@@ -145,6 +233,37 @@ public static class Stage0Ui {
     Click 359 18
     Click 379 51
     Capture '07-refocused.png'
+    if ($StockButtons) {
+      function Type-StockNote([string]$path) {
+        Click 445 193
+        [System.Windows.Forms.SendKeys]::SendWait('^a')
+        [System.Windows.Forms.Clipboard]::SetText($path)
+        [System.Windows.Forms.SendKeys]::SendWait('^v')
+        Start-Sleep -Milliseconds 500
+        Click 360 227
+      }
+      Type-StockNote 'Папка А/Заметка.md'
+      Capture 'stock-08-second-note.png'
+      Click 294 269
+      Capture 'stock-09-back.png'
+      Click 310 269
+      Capture 'stock-10-forward.png'
+      Click 550 160
+      Capture 'stock-11-recents-open.png'
+      Click 315 306
+      Capture 'stock-12-recent-plan.png'
+      Click 550 160
+      Capture 'stock-13-recents-hidden.png'
+      Click 390 160
+      Capture 'stock-14-rebind-same-project.png'
+      Different '07-refocused.png' 'stock-08-second-note.png'
+      Different 'stock-08-second-note.png' 'stock-09-back.png'
+      Different 'stock-09-back.png' 'stock-10-forward.png'
+      Different 'stock-10-forward.png' 'stock-11-recents-open.png'
+      Different 'stock-11-recents-open.png' 'stock-12-recent-plan.png'
+      Different 'stock-12-recent-plan.png' 'stock-13-recents-hidden.png'
+      Write-Output 'Stock button evidence captured for visual review. Image differences alone are not acceptance.'
+    }
     Different '01-native.png' '03-single-pane.png'
     Different '03-single-pane.png' '04-bound.png'
     Different '04-bound.png' '05-reading.png'

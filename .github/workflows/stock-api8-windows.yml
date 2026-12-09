@@ -1,0 +1,55 @@
+name: Stock TrorPad Windows plugin
+on:
+  push:
+    branches: [experiment/stock-api8]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: bash build.sh
+      - run: node --test tests/reference/fixture.test.mjs tests/workspace/stock.test.mjs
+      - name: Package the exact tested standalone plugin
+        run: |
+          version=$(node -p "require('./plugin.json').version")
+          mkdir -p dist
+          zip -j "dist/trobsidian-$version.zip" plugin.json plugin.wasm vendor/md4c/LICENSE.md
+          diff -u <(printf '%s\n' LICENSE.md plugin.json plugin.wasm) <(unzip -Z1 dist/*.zip | sort)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trobsidian-stock-install-candidate
+          path: dist/*.zip
+          if-no-files-found: error
+  windows-stock:
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: trobsidian-stock-install-candidate
+          path: .baseline
+      - name: Check installed plugin on the exact official TrorPad EXE
+        shell: pwsh
+        run: pwsh -NoProfile -STA -File ./.github/smoke/isolated-windows.ps1 -StockButtons
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-stock-evidence
+          path: .workspace-evidence/
+          include-hidden-files: true
+          if-no-files-found: warn

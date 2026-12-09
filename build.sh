@@ -22,6 +22,6 @@ if [ -z "${WASI_SDK_PATH:-}" ]; then
   fi
 fi
 
-"$WASI_SDK_PATH/bin/clang" -O2 -DNDEBUG -nostartfiles \
+"$WASI_SDK_PATH/bin/clang" -O2 -DNDEBUG -DTROBSIDIAN_STOCK -nostartfiles \
   -Wl,--no-entry -Wl,--export-memory -Wl,-z,stack-size=1048576 \
   -o plugin.wasm plugin.c vendor/md4c/*.c

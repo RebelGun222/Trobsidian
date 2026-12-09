@@ -1,8 +1,18 @@
 /* One synchronous worker per plugin. No background I/O in this stage. */
 #define WORKSPACE_HISTORY_LIMIT 32
+#ifdef TROBSIDIAN_STOCK
+static const int stock_only = 1;
+#else
+static const int stock_only = 0;
+#endif
+enum { RecentLimit = 6 };
+typedef struct { char path[4096]; unsigned serial; } RecentNote;
 typedef struct {
     int active, partial, workspace_split, native_history, vault_mode;
     char grant[64];
+    int recents_open;
+    unsigned recent_count, next_serial;
+    RecentNote recent[RecentLimit];
     unsigned history_len, history_pos, reader_epoch, outline_visit;
     char history[WORKSPACE_HISTORY_LIMIT][4096];
     char tree[N];
@@ -68,6 +78,33 @@ static void history_buttons(B *ui) {
     if (workspace.history_pos+1<workspace.history_len) button(ui,"note_forward","Вперёд",0);
 }
 
+static void recent_id(char out[32], unsigned serial) {
+    B id = buf(out,32);
+    add(&id,"recent_");
+    number(&id,serial);
+}
+
+static void remember_read(const char *path) {
+    unsigned index = 0;
+    while (index < workspace.recent_count && !eq(workspace.recent[index].path,path)) ++index;
+    RecentNote entry;
+    if (index < workspace.recent_count) {
+        entry = workspace.recent[index];
+    } else {
+        /* Do not recycle old button ids after a project switch or eviction. */
+        if (workspace.next_serial == UINT32_MAX) return;
+        entry.serial = ++workspace.next_serial;
+        cp(entry.path,sizeof entry.path,path);
+        if (workspace.recent_count < RecentLimit) ++workspace.recent_count;
+        else index = RecentLimit - 1;
+    }
+    while (index) {
+        workspace.recent[index] = workspace.recent[index-1];
+        --index;
+    }
+    workspace.recent[0] = entry;
+}
+
 static void draw_workspace(void) {
     B ui = buf(panel,sizeof panel);
     const int split = workspace.workspace_split && *workspace.tree && *workspace.root;
@@ -116,6 +153,8 @@ static void draw_workspace(void) {
         if (!workspace.vault_mode) {
             startcol(&ui,"row");
             button(&ui,"use_project","Сменить на папку проекта",0);
+            if (stock_only && workspace.recent_count)
+                button(&ui,"toggle_recents",workspace.recents_open ? "Скрыть недавние" : "Недавние заметки",0);
             endcol(&ui);
         }
         if (*workspace.tree) {
@@ -147,6 +186,14 @@ static void draw_workspace(void) {
             quote(&ui,workspace.requested);
             putc_(&ui,'}');
             button(&ui,"open_note","Открыть заметку",1);
+            if (stock_only && workspace.recents_open) {
+                muted(&ui,"Ранее открытые в этой сессии.");
+                for (unsigned i = 0; i < workspace.recent_count; ++i) {
+                    char id[32];
+                    recent_id(id,workspace.recent[i].serial);
+                    button(&ui,id,workspace.recent[i].path,0);
+                }
+            }
         }
     }
     if (split) {
@@ -183,6 +230,7 @@ static void workspace_error(const char *message) {
 /* A stock API 8 host doesn't provide a directory listing. Keep a safe
  * legacy fallback instead of asking for a shell or Git permission. */
 static int refresh_tree(void) {
+    if (stock_only) return 0;
     const char *response = workspace.vault_mode
         ? call1("list_vault_notes","grant",workspace.grant) : call0("list_notes");
     const char *items = field(response,"items");
@@ -203,6 +251,8 @@ static int refresh_tree(void) {
 static void clear_view(void) {
     workspace.reader_epoch++;
     workspace.history_len = workspace.history_pos = 0;
+    workspace.recent_count = 0;
+    workspace.recents_open = 0;
     workspace.requested[0] = workspace.note[0] = workspace.source[0] = workspace.tree[0] = 0;
     workspace.problem[0] = 0;
     workspace.partial = workspace.workspace_split = workspace.native_history = 0;
@@ -210,6 +260,7 @@ static void clear_view(void) {
 
 /* Once the modern host API is seen, never fall back to project I/O. */
 static void sync_vault(void) {
+    if (stock_only) return;
     char grant[sizeof workspace.grant] = {0}, label[sizeof workspace.root] = {0};
     const char *status = call0("vault_status");
     const char *available = field(status,"available");
@@ -287,7 +338,8 @@ static void open_note(int history_target) {
         workspace_error("Проект TrorPad изменился. Вернитесь к исходному проекту или выберите текущий.");
         return;
     }
-    const char *payload = workspace.vault_mode ? read_in_vault() : call1("read_file","path",workspace.requested);
+    const char *payload = !stock_only && workspace.vault_mode
+        ? read_in_vault() : call1("read_file","path",workspace.requested);
     if (!decode(payload,workspace.candidate,sizeof workspace.candidate)) {
         const char *reason = " Проверьте путь, UTF-8 и размер (до 512 КБ).";
         const char *prefix = "Не удалось открыть «", *suffix = "».";
@@ -306,6 +358,7 @@ static void open_note(int history_target) {
     if (!++workspace.outline_visit) ++workspace.outline_visit;
     cp(workspace.note,sizeof workspace.note,workspace.requested);
     cp(workspace.source,sizeof workspace.source,workspace.candidate);
+    if (stock_only) remember_read(workspace.note);
     if (history_target>=0) workspace.history_pos=(unsigned)history_target;
     else remember_visit();
     workspace.problem[0] = 0;
@@ -365,5 +418,18 @@ __attribute__((export_name("trorpad_handle"))) uint64_t handle(unsigned p,unsign
             open_note(-1);
         }
     } else if (eq(id,"open_note") && !workspace.vault_mode) open_note(-1);
+    else if (stock_only && eq(id,"toggle_recents") && workspace.recent_count) {
+        workspace.recents_open = !workspace.recents_open;
+        draw_workspace();
+    } else if (stock_only && workspace.recents_open && starts(id,"recent_")) {
+        for (unsigned i = 0; i < workspace.recent_count; ++i) {
+            char expected[32];
+            recent_id(expected,workspace.recent[i].serial);
+            if (!eq(id,expected)) continue;
+            cp(workspace.requested,sizeof workspace.requested,workspace.recent[i].path);
+            open_note(-1);
+            break;
+        }
+    }
     return 0;
 }
