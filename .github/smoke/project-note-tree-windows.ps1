@@ -864,6 +864,7 @@ public static class Stage0Ui {
         $noProjectReport.MouseCancelKeepsBoundReader = $false
         $noProjectReport.CloseReopenRequiresNewGrant = $false
         $noProjectReport.RestartKeepsInstallRequiresNewGrant = $false
+        $noProjectReport.PluginToggleResetsWorkspace = $false
       }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
@@ -1024,6 +1025,45 @@ public static class Stage0Ui {
           $null = Read-Probe 'heading' 'Отдельная база Б' -afterChars $beforeRestartNote
           Capture 'action-A06-restart-03-new-grant.png'
           $noProjectReport.RestartKeepsInstallRequiresNewGrant = $true
+
+          # Toggle only the installed test plugin through the real manager.
+          Click-Probe 'install-ui' 'plugins'
+          Click-Probe 'install-ui' 'manage'
+          $checked = Read-Probe 'plugin-toggle' 'enabled'
+          Capture 'action-A07-toggle-01-enabled.png'
+          $beforeDisable = Log-Size
+          Click-Physical $checked.X $checked.Y
+          $null = Read-Probe 'plugin-toggle' 'disabled' -afterChars $beforeDisable
+          Capture 'action-A07-toggle-02-disabled.png'
+          Click-Probe 'install-ui' 'close-manager'
+          Neutral-WorkspacePointer
+          if ((Workspace-TopHash 43 20) -cne $homeTabs) {
+            Capture 'action-A07-toggle-panel-not-closed.png'
+            throw 'Disabling the plugin left an extra tab in the host'
+          }
+          $beforeDisabledMenu = Log-Size
+          Click-Probe 'install-ui' 'plugins'
+          $null = Read-Probe 'plugin-toggle' 'menu-empty' -afterChars $beforeDisabledMenu
+          Capture 'action-A07-toggle-03-menu-without-plugin.png'
+          Click-Probe 'install-ui' 'manage'
+          Click-Probe 'plugin-toggle' 'disabled'
+          Capture 'action-A07-toggle-04-enabled-again.png'
+          Click-Probe 'install-ui' 'close-manager'
+          Click 359 18
+          Click 379 51
+          Neutral-WorkspacePointer
+          Capture 'action-A07-toggle-05-reopened-unbound.png'
+          if ((Workspace-TopHash 43 20) -cne $unboundTabs -or
+              (Workspace-TopHash 68 117) -cne $unboundArea -or
+              (Profile-Hashes $pluginDir) -cne $pluginFilesBeforeRestart) {
+            throw 'Enabling the plugin changed install bytes or did not reopen one unbound tab'
+          }
+          Vault-Dialog $separateC
+          $beforeAfterToggle = Log-Size
+          Click-Probe 'leaf' 'n:Версия.md'
+          $null = Read-Probe 'heading' 'Отдельная база В' -afterChars $beforeAfterToggle
+          Capture 'action-A07-toggle-06-regrant.png'
+          $noProjectReport.PluginToggleResetsWorkspace = $true
         }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
         $noProjectReport.SeparateBytesUnchanged = $true

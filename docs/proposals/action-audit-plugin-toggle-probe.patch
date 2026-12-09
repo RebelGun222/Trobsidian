@@ -1,0 +1,32 @@
+diff --git a/src/app/menu.rs b/src/app/menu.rs
+index ec40162..c0f611a 100644
+--- a/src/app/menu.rs
++++ b/src/app/menu.rs
+@@ -515,7 +515,8 @@ impl TrorApp {
+                     }
+                 }
+                 if self.plugins.count() == 0 {
+-                    ui.weak(tr!("Плагинов пока нет"));
++                    let empty = ui.weak(tr!("Плагинов пока нет"));
++                    super::plugins::trace_tree_probe(ui, "plugin-toggle", "menu-empty", empty.rect);
+                 }
+                 ui.separator();
+                 let manage = ui.add_enabled(true, Button::new(tr!("Управление плагинами…")).shortcut_text(""));
+diff --git a/src/app/plugins/manager.rs b/src/app/plugins/manager.rs
+index 0b1e9e0..acfea0b 100644
+--- a/src/app/plugins/manager.rs
++++ b/src/app/plugins/manager.rs
+@@ -300,7 +300,12 @@ impl TrorApp {
+                                     let worker = self.plugins.workers().map(|(_, w)| w).find(|w| w.id() == m.id);
+                                     ui.horizontal(|ui| {
+                                         let mut on = enabled;
+-                                        if ui.checkbox(&mut on, "").on_hover_text(tr!("Включён")).changed() {
++                                        let checkbox = ui.checkbox(&mut on, "").on_hover_text(tr!("Включён"));
++                                        if m.id == "trobsidian" {
++                                            let state = if enabled { "enabled" } else { "disabled" };
++                                            super::ui::trace_tree_probe(ui, "plugin-toggle", state, checkbox.rect);
++                                        }
++                                        if checkbox.changed() {
+                                             toggle = Some((m.id.clone(), on));
+                                         }
+                                         ui.label(RichText::new(&m.name).strong());
