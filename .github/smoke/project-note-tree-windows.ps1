@@ -830,6 +830,9 @@ public static class Stage0Ui {
       $menuGeometry | ConvertTo-Json | Set-Content (Join-Path $out 'menu-geometry.json')
       $flags.MenuGeometryMeasured = $true
       Capture 'menu-04-narrow-with-plugin.png'
+      if ($menuGeometry.NarrowAfter.Gap -lt [int][Math]::Ceiling(2*$scale)) {
+        throw 'Menu controls still overlap with Trobsidian open'
+      }
       $before = Log-Size
       Click-Probe 'button' 'outline_toggle'
       $null = Read-Probe 'outline-entry' '3' -afterChars $before
@@ -889,6 +892,7 @@ public static class Stage0Ui {
         $noProjectReport.RestartKeepsInstallRequiresNewGrant = $false
         $noProjectReport.PluginToggleResetsWorkspace = $false
         $noProjectReport.MenuGeometryMeasured = $false
+        $noProjectReport.CompactToolbarNewTab = $false
       }
       if ($ReaderHistory) {
         $noProjectReport.EmptyFolderRow = $false
@@ -909,6 +913,9 @@ public static class Stage0Ui {
           $menuGeometry.NarrowBefore = Read-MenuGap 540 $beforeNarrow
           $menuGeometry | ConvertTo-Json | Set-Content (Join-Path $out 'menu-geometry.json')
           Capture 'menu-02-narrow-before-plugin.png'
+          if ($menuGeometry.NarrowBefore.Gap -lt [int][Math]::Ceiling(2*$scale)) {
+            throw 'Menu controls still overlap before opening Trobsidian'
+          }
           Resize-Editor 960
         }
         Write-Output 'Opening Trobsidian from the real Plugins menu.'
@@ -1093,6 +1100,24 @@ public static class Stage0Ui {
           $null = Read-Probe 'heading' 'Отдельная база В' -afterChars $beforeAfterToggle
           Capture 'action-A07-toggle-06-regrant.png'
           $noProjectReport.PluginToggleResetsWorkspace = $true
+
+          # The compact menu must retain all stock no-document controls.
+          Resize-Editor 540
+          $beforeActions = Log-Size
+          Click-Probe 'compact-tools' 'menu'
+          foreach ($command in @('new','hosts','console','wrap','theme')) {
+            $null = Read-Probe 'compact-tools-item' $command -afterChars $beforeActions
+          }
+          Capture 'menu-05-compact-actions.png'
+          Click-Probe 'compact-tools-item' 'new'
+          for ($i=0; $i -lt 12 -and [Stage0Ui]::Title($h) -cnotmatch '^(?:● )?New 1 — TrorPad$'; $i++) {
+            Start-Sleep -Milliseconds 250
+          }
+          Capture 'menu-06-compact-new-tab.png'
+          if ([Stage0Ui]::Title($h) -cnotmatch '^(?:● )?New 1 — TrorPad$') {
+            throw 'New tab in the compact menu did not create an actual native document'
+          }
+          $noProjectReport.CompactToolbarNewTab = $true
         }
         if ((Profile-Hashes $separateB) + (Profile-Hashes $separateC) -cne $separateBefore) { throw 'Changed separate vault bytes' }
         $noProjectReport.SeparateBytesUnchanged = $true

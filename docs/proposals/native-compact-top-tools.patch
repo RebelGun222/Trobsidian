@@ -1,0 +1,64 @@
+diff --git a/src/app/menu.rs b/src/app/menu.rs
+index 3ae1a9d..d6bec03 100644
+--- a/src/app/menu.rs
++++ b/src/app/menu.rs
+@@ -544,13 +544,54 @@ impl TrorApp {
+                     actions.push(Action::Help(true));
+                 }
+             });
++            let theme_hint = if self.settings.look.dark {
++                tr!("Светлая тема")
++            } else {
++                tr!("Тёмная тема")
++            };
++            let visual_doc = self.docs.get(self.active).filter(|doc| crate::visual::supports(doc));
++            let visual_hint = visual_doc.map(|doc| {
++                if self.visual.contains_key(&doc.id) {
++                    tr!("Вернуться к коду")
++                } else {
++                    tr!("Визуальный редактор")
++                }
++            });
++            // The right-aligned group is wider when a visual editor toggle
++            // exists. Compare its footprint with the actual space after Help.
++            let count = if visual_doc.is_some() { 6.0 } else { 5.0 };
++            let required = 30.0 * count + 2.0 * (count - 1.0) + 12.0;
++            let spare = ui.ctx().content_rect().right() - help.response.rect.right();
++            let compact = spare < required;
+             let tools = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                 ui.spacing_mut().item_spacing.x = 2.0;
+-                let theme_hint = if self.settings.look.dark {
+-                    tr!("Светлая тема")
+-                } else {
+-                    tr!("Тёмная тема")
+-                };
++                if compact {
++                    let overflow = ui.menu_button(tf!("Действия", "Actions"), |ui| {
++                        ui.set_min_width(170.0);
++                        let mut add = |ui: &mut Ui, id: &str, title: &str, action: Action| {
++                            let row = ui.button(title);
++                            super::plugins::trace_tree_probe(ui, "compact-tools-item", id, row.rect);
++                            if row.clicked() {
++                                actions.push(action);
++                            }
++                        };
++                        add(ui, "new", tr!("Новая вкладка"), Action::New);
++                        add(ui, "hosts", tr!("Удалённые хосты"), Action::Toggle(Pane::Hosts));
++                        add(ui, "console", tr!("Консоль"), Action::Toggle(Pane::Console));
++                        if let Some(hint) = visual_hint {
++                            add(ui, "visual", hint, Action::ToggleVisual);
++                        }
++                        let wrap_hint = if self.settings.wrap {
++                            tf!("Отключить перенос строк", "Disable word wrap")
++                        } else {
++                            tf!("Включить перенос строк", "Enable word wrap")
++                        };
++                        add(ui, "wrap", &wrap_hint, Action::ToggleWrap);
++                        add(ui, "theme", theme_hint, Action::ToggleTheme);
++                    });
++                    super::plugins::trace_tree_probe(ui, "compact-tools", "menu", overflow.response.rect);
++                    return overflow.response.rect;
++                }
+                 if Self::tool_button(ui, pal, 3, false, theme_hint) {
+                     actions.push(Action::ToggleTheme);
+                 }
