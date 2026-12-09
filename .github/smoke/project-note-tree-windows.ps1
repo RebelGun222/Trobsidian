@@ -930,6 +930,30 @@ public static class Stage0Ui {
       Capture 'outline-03-second-duplicate-keyboard.png'
       Write-Output "Outline offsets of first duplicate, wide second, narrow second: $first -> $wide -> $narrow"
       $flags.OutlineNarrowKeyboard = $true
+
+      # In narrow mode the selected row dismisses the outline. Native Space
+      # should reopen it from restored toggle focus without a mouse click.
+      [System.Windows.Forms.SendKeys]::SendWait(' ')
+      Start-Sleep -Milliseconds 450
+      Capture 'action-A19-01-space-reopens-outline.png'
+      foreach ($key in @('{TAB}','{TAB}','+{TAB}')) {
+        [System.Windows.Forms.SendKeys]::SendWait($key)
+        Start-Sleep -Milliseconds 300
+      }
+      Capture 'action-A19-02-shift-tab-returns-to-first-duplicate.png'
+      $beforeSpace = Log-Size
+      [System.Windows.Forms.SendKeys]::SendWait(' ')
+      Start-Sleep -Milliseconds 500
+      $backToFirst = Read-ReaderScroll $file $beforeSpace
+      Capture 'action-A19-03-space-selects-first-duplicate.png'
+      # The title anchor is near zero; the second duplicate is beyond 1000.
+      # Require the known first duplicate's narrow-window neighborhood.
+      if ($backToFirst -lt 25 -or $backToFirst -ge 400 -or [Math]::Abs($backToFirst-$first) -gt 75) {
+        throw "Shift+Tab/Space did not select the first duplicate: expected near $first, got $backToFirst"
+      }
+      [ordered]@{ DPI=$dpi; MouseFirst=$first; EnterSecond=$narrow; ShiftTabSpaceFirst=$backToFirst } |
+        ConvertTo-Json | Set-Content (Join-Path $out 'action-A19.json')
+      $flags.OutlineNarrowReverseSpace = $true
     }
 
     $report = [ordered]@{ PhpDirtyBefore=$false; Bound=$false; NoteA=$false; NoteB=$false; BomCrLf=$false; InvalidEncoding=$false; PhpExactAfter=$false; DiskUnchanged=$false; StockProfileUnchanged=$false; WideSidebar=$false; NarrowNavigator=$false }
@@ -965,6 +989,7 @@ public static class Stage0Ui {
         $noProjectReport.OutlineWideMouse = $false
         $noProjectReport.HistoryEndpointControls = $false
         $noProjectReport.OutlineNarrowKeyboard = $false
+        $noProjectReport.OutlineNarrowReverseSpace = $false
         $noProjectReport.MenuReentryKeepsReader = $false
         $noProjectReport.CancelBeforeFirstGrant = $false
         $noProjectReport.MouseCancelBeforeFirstGrant = $false
