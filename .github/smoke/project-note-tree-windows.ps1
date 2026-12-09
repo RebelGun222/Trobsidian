@@ -1279,17 +1279,22 @@ public static class Stage0Ui {
           Click 379 51
           Neutral-WorkspacePointer
           Capture 'action-A20-03-existing-vault-note.png'
-          if ([Stage0Ui]::Title($h) -ceq $nativeTitle -or
-              (Workspace-TopHash 75 110) -cne $boundReaderBeforeNativeOpen) {
+          # The host title still names the last native document even with
+          # a plugin panel in the foreground. Check the live reader instead.
+          if ((Workspace-TopHash 75 110) -cne $boundReaderBeforeNativeOpen) {
             throw 'Returning to Trobsidian did not restore the already bound reader'
           }
+          $oldHeading = Read-Probe 'heading' 'Отдельная база В'
+          $beforeTreePixels = Reader-Hash $oldHeading
           $beforeTreeA20 = Log-Size
           Click-Probe 'leaf' 'n:A20-Preview.md'
-          $null = Read-Probe 'heading' 'Windows A20 preview' -afterChars $beforeTreeA20
-          $treeRendered = [Stage0Ui]::Title($h) -cne $nativeTitle
+          $newHeading = Read-Probe 'heading' 'Windows A20 preview' -afterChars $beforeTreeA20
+          Neutral-WorkspacePointer
           Capture 'action-A20-04-same-file-in-reader.png'
-          if (!$treeRendered) { throw 'Tree click used the native source tab instead of the Trobsidian reader' }
-          [ordered]@{ DPI=$dpi; NativeRawSource=$true; SameFileRenderedFromTree=$treeRendered; AutomaticReaderAccepted=$false } |
+          if ((Reader-Hash $newHeading) -ceq $beforeTreePixels) {
+            throw 'The verified reader heading region still shows the previous note'
+          }
+          [ordered]@{ DPI=$dpi; NativeRawSource=$true; SameFileRenderedFromTree=$true; AutomaticReaderAccepted=$false } |
             ConvertTo-Json | Set-Content (Join-Path $out 'action-A20.json')
           $noProjectReport.NativeMarkdownRouteMeasured = $true
         }
