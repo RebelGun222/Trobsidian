@@ -747,6 +747,12 @@ public static class Stage0Ui {
       if ((Read-ReaderScroll $branchFile $newBranch) -ne 0) { throw 'New branch did not open at the top' }
       $branchHeading = Read-Probe 'heading' 'План испытаний' -afterChars $newBranch
       $branchPixels = Reader-Hash $branchHeading
+      if ($Outline) {
+        # The renderer records only enabled buttons that were actually drawn.
+        # 1 = Back only; 2 = Forward only; 0 = neither.
+        $null = Read-Probe 'history-toolbar' "${branchFile}:1" -afterChars $newBranch
+        Capture 'action-A18-endpoint-03-last-has-back-only.png'
+      }
       Capture 'action-A18-branch-02-new-note.png'
       $backOnBranch = Log-Size
       Click-Probe 'button' 'note_back'
@@ -760,6 +766,21 @@ public static class Stage0Ui {
       }
       Capture 'action-A18-branch-03-forward-to-new-note.png'
       $flags.NewVisitReplacesForwardHistory = $true
+      if ($Outline) {
+        $backToA = Log-Size
+        Click-Probe 'button' 'note_back'
+        $null = Read-ReaderScroll $fileA $backToA
+        $toFirst = Log-Size
+        Click-Probe 'button' 'note_back'
+        $null = Read-ReaderScroll 'Версия.md' $toFirst
+        $null = Read-Probe 'history-toolbar' 'Версия.md:2' -afterChars $toFirst
+        Capture 'action-A18-endpoint-02-first-has-forward-only.png'
+        $fromFirst = Log-Size
+        Click-Probe 'button' 'note_forward'
+        $firstOffset = Read-ReaderScroll $fileA $fromFirst
+        if ([Math]::Abs($firstOffset-$offsetA) -gt 2) { throw 'Forward from the first note did not return to the saved reader position' }
+        $flags.HistoryEndpointControls = $true
+      }
       Write-Output "Reader history offsets observed in actual native panes: $startA -> $offsetA -> $startB -> $returned -> $returnedB"
     }
 
@@ -835,6 +856,7 @@ public static class Stage0Ui {
       }
       if ($Outline) {
         $noProjectReport.OutlineWideMouse = $false
+        $noProjectReport.HistoryEndpointControls = $false
         $noProjectReport.OutlineNarrowKeyboard = $false
         $noProjectReport.MenuReentryKeepsReader = $false
         $noProjectReport.CancelBeforeFirstGrant = $false
@@ -883,8 +905,13 @@ public static class Stage0Ui {
           $noProjectReport.MouseCancelBeforeFirstGrant = $true
         }
         Vault-Dialog $separateB
+        $beforeFirstNote = Log-Size
         Click-Probe 'leaf' 'n:Версия.md'
         $boundHeading = Read-Probe 'heading' 'Отдельная база Б'
+        if ($Outline) {
+          $null = Read-Probe 'history-toolbar' 'Версия.md:0' -afterChars $beforeFirstNote
+          Capture 'action-A18-endpoint-01-first-visit-has-no-history-buttons.png'
+        }
         Capture 'no-project-vault-open.png'
         if ($Outline) {
           Neutral-WorkspacePointer

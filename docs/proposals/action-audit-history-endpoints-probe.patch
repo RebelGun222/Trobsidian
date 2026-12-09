@@ -1,0 +1,68 @@
+diff --git a/src/app/plugins/ui.rs b/src/app/plugins/ui.rs
+index 2cd29cf..0ee36cd 100644
+--- a/src/app/plugins/ui.rs
++++ b/src/app/plugins/ui.rs
+@@ -32,10 +32,14 @@ fn text_of(node: &Value, key: &str) -> String {
+ }
+ 
+ // Inert without the disposable GUI smoke process opt-in; emits hashes only.
++fn tree_smoke_active() -> bool {
++    static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ACTIVE.get_or_init(|| std::env::var("TROR_TREE_SMOKE").as_deref() == Ok("1"))
++}
++
+ pub(in crate::app) fn trace_tree_probe(ui: &Ui, kind: &str, key: &str, rect: egui::Rect) {
+     use sha2::{Digest, Sha256};
+-    static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+-    if !*ACTIVE.get_or_init(|| std::env::var("TROR_TREE_SMOKE").as_deref() == Ok("1")) {
++    if !tree_smoke_active() {
+         return;
+     }
+     let clipped = rect.intersect(ui.clip_rect());
+@@ -150,6 +154,18 @@ fn render_with_jump(ui: &mut Ui, pal: &Palette, salt: u64, node: &mut Value, out
+             let clicked = if matches!(id.as_str(), "use_project" | "note_back" | "note_forward" | "refresh_tree") {
+                 let button = ui.scope(|ui| dialog_button(ui, pal, &label, primary));
+                 trace_tree_probe(ui, "button", &id, button.response.rect);
++                if tree_smoke_active() && matches!(id.as_str(), "note_back" | "note_forward") {
++                    let clipped = button.response.rect.intersect(ui.clip_rect());
++                    if button.response.enabled() && clipped.width() >= 4.0 && clipped.height() >= 4.0 {
++                        ui.data_mut(|d| {
++                            let audit = egui::Id::new("trob-history-audit-buttons");
++                            if let Some(state) = d.get_temp::<u8>(audit) {
++                                let bit = if id == "note_back" { 1 } else { 2 };
++                                d.insert_temp(audit, state | bit);
++                            }
++                        });
++                    }
++                }
+                 button.inner
+             } else {
+                 dialog_button(ui, pal, &label, primary)
+@@ -602,6 +618,10 @@ fn workspace_split(
+         let entries = if outline_id.is_some() { workspace_outline::entries(tree) } else { Vec::new() };
+         let has_outline = !entries.is_empty();
+         let mut toggle = None;
++        let audit = tree_smoke_active().then(|| egui::Id::new("trob-history-audit-buttons"));
++        if let Some(id) = audit {
++            ui.data_mut(|d| d.insert_temp(id, 0u8));
++        }
+         let mut opened_outline = false;
+         if (has_outline || toolbar.is_some()) && rect.height() > 40.0 {
+             let top = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.top() + 30.0));
+@@ -628,6 +648,16 @@ fn workspace_split(
+             }
+             rect.min.y = top.bottom();
+         }
++        if let Some(id) = audit {
++            let state = ui.data_mut(|d| {
++                let state = d.get_temp::<u8>(id).unwrap_or_default();
++                d.remove::<u8>(id);
++                state
++            });
++            if let Some((_, page)) = reader_key.as_ref().filter(|(_, page)| !page.is_empty()) {
++                trace_tree_probe(ui, "history-toolbar", &format!("{page}:{state}"), rect);
++            }
++        }
+         let mut chosen = None;
+         let mut focus_first = None;
+         if let Some(id) = outline_id.filter(|_| has_outline && outline_open && rect.height() >= 88.0) {
